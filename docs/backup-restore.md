@@ -9,7 +9,7 @@ What must be backed up:
 | Private media (delivery proofs, support attachments) | volume `private_media` → `/data/private` | tar (contains personal data: encrypt at rest) |
 | Configuration | `.env`, `secrets/` | password manager / secret store, **not** with the data backups |
 
-Redis (cache, channel layer, Celery queue) and Kafka (events are already persisted in the outbox table) do not need backups for recovery.
+Redis (cache, channel layer, Celery queue, bot conversations) does not need backups for recovery.
 
 ## Scripts
 
@@ -32,7 +32,7 @@ Copy backups off the server every day (e.g. `rclone copy /var/backups/volidam re
 
 Test monthly on a separate machine:
 
-1. Fresh clone, same `.env` (different domains), `docker compose up -d db`.
+1. Fresh clone, same `.env` (different domains), `docker compose up -d postgres`.
 2. `scripts/restore.sh <dump> <media>`.
 3. Check `/health/ready/`, log into admin, open a recent order and a delivery proof photo.
 

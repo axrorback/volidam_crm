@@ -129,7 +129,7 @@ export default function OrderDetailPage() {
               <div className="flex items-center gap-2">
                 <b>{p.method}</b> <StatusBadge status={p.status} kind="payment" /> {formatMoney(p.amount)}
               </div>
-              <div className="text-xs text-slate-500">merchant_trans_id: {p.merchant_trans_id} {p.provider_trans_id && `· click_trans_id: ${p.provider_trans_id}`}</div>
+              <div className="text-xs text-slate-500">{p.provider_order_id && `Click buyurtma ID: ${p.provider_order_id}`}</div>
               <ul className="mt-1 space-y-0.5 text-xs text-slate-600">
                 {p.events?.map((e) => <li key={e.id}>{formatDateTime(e.created_at)} — {e.event} {e.new_status && `→ ${e.new_status}`}</li>)}
               </ul>
@@ -205,7 +205,7 @@ function CancelModal({ open, orderId, onClose, onDone }: { open: boolean; orderI
   return (
     <Modal open={open} title="Buyurtmani bekor qilish" onClose={onClose}>
       <div className="space-y-3">
-        <p className="text-sm text-slate-600">Zaxira omborga qaytariladi. Click orqali to'langan bo'lsa, pulni qaytarish jarayoni boshlanadi.</p>
+        <p className="text-sm text-slate-600">Zaxira omborga qaytariladi. Click orqali to'langan bo'lsa, to'lov "Qaytarilmoqda" holatiga o'tadi: pulni Click kabinetida qaytarib, To'lovlar sahifasida belgilang.</p>
         <Field label="Sabab"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} /></Field>
         {error && <div className="text-sm text-red-600">{error}</div>}
         <Button variant="danger" onClick={() => m.mutate()} loading={m.isPending} disabled={!reason.trim()}>Bekor qilish</Button>

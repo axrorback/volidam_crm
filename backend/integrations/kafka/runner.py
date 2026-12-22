@@ -12,11 +12,15 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Protocol
 
 from django.db import InterfaceError, OperationalError, close_old_connections
 
 logger = logging.getLogger(__name__)
+
+# Touched on every loop. The container health check restarts a consumer whose file is old.
+HEARTBEAT = Path("/tmp/consumer.alive")
 
 TRANSIENT_ERRORS = (OperationalError, InterfaceError, ConnectionError, TimeoutError)
 
@@ -61,6 +65,7 @@ class ConsumerRunner:
     def run(self, poll_timeout: float = 1.0) -> None:
         try:
             while self.running:
+                HEARTBEAT.touch()
                 self.poll_once(poll_timeout)
         finally:
             self.consumer.close()

@@ -1,35 +1,58 @@
 # Payment integration
 
-Two methods: **Cash** and **Click**. The server is the only source of truth for payment status; a mobile success screen or redirect never marks an order paid.
-
-## Statuses
-
-`Order.payment_status` / `Payment.status`: `UNPAID → PENDING → PAID`, or `FAILED` / `CANCELLED`; after payment `REFUND_PENDING → REFUNDED`.
+Two methods: **cash** and **Click**. Only the server decides whether an order is paid. A redirect, a return page or the Mini App never marks an order as paid.
 
 ## Cash
 
-1. Order is created `CONFIRMED` with `payment_status = UNPAID`.
-2. At handover the courier calls `POST /courier/orders/{id}/cash-collected/` with the amount. The server compares it with `total_amount` (`AMOUNT_MISMATCH` otherwise), marks the payment `PAID`, records a `PaymentEvent`, emits `payment.succeeded`.
-3. Delivery completion requires `PAID` (`CASH_NOT_CONFIRMED` otherwise).
+1. The order is created as `CONFIRMED` with `payment_status = UNPAID`.
+2. At handover the courier taps "oldim": `POST /courier/orders/{id}/cash-collected/`. The server compares the amount with the order total and marks the payment `PAID`.
+3. A delivery cannot be completed before that.
 
 ## Click
 
-See [click-integration.md](click-integration.md). Summary:
+Volidam does not implement Click. The owner's ready-made API creates the payment and the owner's Kafka topic confirms it.
 
-1. Checkout creates the order in `PENDING_PAYMENT` and a `Payment` (`merchant_trans_id`).
-2. App calls `POST /payments/click/initialize/` → server returns the Click payment URL built from server-side amount and IDs. The app opens it in the browser/Click app.
-3. Click calls **Prepare** then **Complete** on the backend. Signatures, amounts and state are verified; only a successful Complete marks the payment `PAID` and moves the order to `CONFIRMED`.
-4. App learns the result from `GET /payments/{id}/`, the order WebSocket (`payment.succeeded`, `order.status`) or push — never from the redirect.
-5. Unpaid Click orders expire after `unpaid_order_ttl_minutes` (stock reservation released).
+```mermaid
+sequenceDiagram
+  Mini App->>Backend: checkout (CLICK)
+  Backend->>Click API: create_payment (adapter)
+  Click API-->>Backend: payment URL, order_id
+  Backend-->>Mini App: payment URL, order is PENDING_PAYMENT
+  Click API->>Kafka: payment.click (payment.paid)
+  Kafka->>payment-consumer: event
+  payment-consumer->>Backend DB: payment PAID, order CONFIRMED
+```
+
+### Connecting the real API
+
+The contract is not known yet, so the default gateway (`UnconfiguredClickGateway`) hides Click from customers. When the contract arrives:
+
+1. Add `HttpClickGateway(ClickPaymentGateway)` to `backend/integrations/click_api/gateways.py`. Read its URL and credentials from environment variables.
+2. Return a `PaymentSession` with the payment URL and the API's own order ID (`provider_order_id`). The consumer finds the payment by that ID, or by Volidam's order UUID.
+3. Set `CLICK_GATEWAY=integrations.click_api.gateways.HttpClickGateway`.
+
+Nothing else changes. `StubClickGateway` is for tests; production settings refuse to start with it.
+
+### The consumer
+
+`manage.py run_payment_consumer` reads only `payment.click`, in the group `KAFKA_PAYMENT_GROUP`.
+
+| Situation | What happens |
+|---|---|
+| Valid event | Payment `PAID`, order `CONFIRMED`, customer notified. One DB transaction, then the offset is committed |
+| Same event again | Nothing. Events are recognised by an ID derived from their content |
+| Bad JSON, wrong format, unknown order or wrong amount | Saved as a dead letter. The topic is not blocked |
+| Database down | Nothing is committed. The process restarts and reads the message again |
+| Consumer was down | It continues from its last committed offset |
+| Paid after the order was cancelled or expired | Payment `REFUND_PENDING`, admins are alerted |
+
+Commands:
+
+```bash
+docker compose run --rm payment-consumer python manage.py check_kafka           # is the broker reachable?
+docker compose run --rm payment-consumer python manage.py replay_payment_events --help
+```
 
 ## Refunds
 
-* Cancelling a paid order (customer or admin) moves the payment to `REFUND_PENDING` and enqueues a refund.
-* Click: the worker calls the Merchant API reversal endpoint. If the Merchant API is not configured, the payment stays `REFUND_PENDING` with a `refund.awaiting_manual` event — it is **not** marked refunded.
-* Admin can also mark a refund as completed manually (e.g. cash returned) via `POST /admin/payments/{id}/refund/` with `manual=true`; the action is audited.
-
-## Security
-
-* Click secret key and merchant credentials exist only on the backend (env vars). Mobile apps never see them.
-* Amount, currency and order ownership are computed by the server; client-supplied prices are ignored.
-* All callbacks are logged as `ClickTransaction` + `PaymentEvent` rows for reconciliation; duplicate callbacks are idempotent.
+Cancelling a paid Click order sets the payment to `REFUND_PENDING`. Staff return the money in the Click cabinet and then mark it in the admin panel. That action is audited. Volidam does not call Click for refunds, because the contract for it is unknown.

@@ -62,7 +62,19 @@ export interface DeliveryProof {
   review_status: 'NOT_REQUIRED' | 'PENDING' | 'APPROVED' | 'REJECTED'
   review_comment: string
   courier_note: string
-  photo_url: string
+  photo_url: string | null
+}
+
+export interface Rating {
+  id: string
+  order: string
+  order_number: string
+  customer_name: string
+  courier: string
+  courier_name: string
+  stars: number
+  comment: string
+  created_at: string
 }
 
 export interface PaymentEvent { id: number; event: string; previous_status: string; new_status: string; data: Record<string, unknown>; created_at: string }
@@ -75,8 +87,8 @@ export interface Payment {
   status: string
   amount: string
   currency: string
-  merchant_trans_id: string
-  provider_trans_id: string | null
+  external_service_id: string
+  provider_order_id: string | null
   paid_at: string | null
   collected_by_name?: string | null
   refunded_at: string | null

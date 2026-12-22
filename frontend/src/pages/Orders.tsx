@@ -15,7 +15,7 @@ function OrderCard({ order }: { order: OrderSummary }) {
       <Link to={`/orders/${order.id}`} className="block rounded-2xl bg-card p-4">
         <span className="flex items-center justify-between gap-3">
           <b className={`font-semibold ${active ? 'text-water' : order.status === 'DELIVERED' ? 'text-ok' : 'text-muted'}`}>{STATUS_TEXT[order.status]}</b>
-          <b className="tabular-nums">{money(order.total_amount)}</b>
+          <b>{money(order.total_amount)}</b>
         </span>
         <span className="mt-1 flex justify-between gap-3 text-[15px] text-muted">
           <span>{order.order_number}, {order.item_count} ta mahsulot</span>

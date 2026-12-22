@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 from aiogram import BaseMiddleware, Bot, Dispatcher, F
@@ -18,6 +19,9 @@ from .config import BotConfig
 from .errors import GENERIC, explain
 
 logger = logging.getLogger(__name__)
+
+HEARTBEAT = Path("/tmp/bot.alive")
+HEARTBEAT_SECONDS = 15
 
 
 class ApiMiddleware(BaseMiddleware):
@@ -82,7 +86,22 @@ async def set_buttons(callback: CallbackQuery, keyboard: InlineKeyboardMarkup | 
         await callback.message.answer("Tanlang:", reply_markup=keyboard)
 
 
+async def _beat() -> None:
+    """Shows the container health check that the event loop is not stuck."""
+    while True:
+        HEARTBEAT.touch()
+        await asyncio.sleep(HEARTBEAT_SECONDS)
+
+
+async def _with_heartbeat(main: Awaitable[None]) -> None:
+    beat = asyncio.create_task(_beat())
+    try:
+        await main
+    finally:
+        beat.cancel()
+
+
 def run(main: Callable[[BotConfig], Awaitable[None]]) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    asyncio.run(main(BotConfig.from_env()))
+    asyncio.run(_with_heartbeat(main(BotConfig.from_env())))

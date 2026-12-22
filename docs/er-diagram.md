@@ -23,11 +23,12 @@ erDiagram
   Order ||--o{ OrderStatusHistory : history
   Order ||--o{ Payment : payments
   Payment ||--o{ PaymentEvent : events
-  Payment ||--o{ ClickTransaction : "click callbacks"
   Order ||--o{ DispatchOfferOrder : offered
   DispatchOffer ||--o{ DispatchOfferOrder : includes
   User ||--o{ DispatchOffer : "courier"
   Order ||--o{ DeliveryProof : proofs
+  Order ||--o| Rating : "customer rating"
+  User ||--o{ TelegramAccount : "one per bot"
   User ||--o{ CourierShift : shifts
   User ||--o{ CourierLocation : "location history"
   User ||--o{ Device : "push devices"

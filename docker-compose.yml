@@ -1,17 +1,31 @@
-# Volidam production-style stack. Copy .env.example to .env and fill it in first.
+# Volidam stack. Copy .env.example to .env and fill it in first.
 #   docker compose up -d --build
-#   docker compose run --rm backend python manage.py create_staff --role SUPERADMIN ...
+#   docker compose run --rm backend python manage.py create_staff --role SUPERADMIN --phone +998... --name "..."
+#
+# Kafka is NOT here: it is the owner's private broker, reached over Tailscale.
+# Tailscale runs on the host. Check that a container can reach the broker with:
+#   docker compose run --rm payment-consumer python manage.py check_kafka
 name: volidam
 
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "5"
+
+x-service: &service
+  restart: unless-stopped
+  logging: *logging
+
 x-backend: &backend
+  <<: *service
   build:
     context: ./backend
   image: volidam-backend:latest
   env_file: .env
   environment:
-    DATABASE_URL: postgis://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    DATABASE_URL: postgis://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
     REDIS_URL: redis://redis:6379/0
-    KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     MEDIA_ROOT: /data/media
     PRIVATE_MEDIA_ROOT: /data/private
   volumes:
@@ -20,16 +34,35 @@ x-backend: &backend
     - static:/app/staticfiles
     - ./secrets:/run/secrets/volidam:ro
   depends_on:
-    db:
+    postgres:
       condition: service_healthy
     redis:
       condition: service_healthy
     migrate:
       condition: service_completed_successfully
-  restart: unless-stopped
+
+# The consumer touches this file on every loop, so an old file means it is stuck.
+x-consumer-health: &consumer-health
+  test: ["CMD-SHELL", "test -n \"$$(find /tmp/consumer.alive -mmin -2)\""]
+  interval: 30s
+  timeout: 5s
+  start_period: 40s
+  retries: 3
+
+x-bot: &bot
+  <<: *service
+  build:
+    context: ./bots
+  image: volidam-bots:latest
+  depends_on:
+    backend:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
 
 services:
-  db:
+  postgres:
+    <<: *service
     image: postgis/postgis:17-3.5
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
@@ -42,9 +75,9 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
-    restart: unless-stopped
 
   redis:
+    <<: *service
     image: redis:7.4-alpine
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
     volumes:
@@ -54,118 +87,117 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-    restart: unless-stopped
 
-  kafka:
-    image: apache/kafka:4.1.1
-    environment:
-      KAFKA_NODE_ID: 1
-      KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
-      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
-      KAFKA_NUM_PARTITIONS: 3
-      KAFKA_LOG_RETENTION_HOURS: 168
-    volumes:
-      - kafkadata:/var/lib/kafka/data
-    healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
-      interval: 10s
-      timeout: 10s
-      retries: 20
-    restart: unless-stopped
-
+  # Runs once on every `up`; the application starts only after it succeeds.
   migrate:
-    build:
-      context: ./backend
-    image: volidam-backend:latest
-    env_file: .env
-    environment:
-      DATABASE_URL: postgis://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-      REDIS_URL: redis://redis:6379/0
-    volumes:
-      - static:/app/staticfiles
+    <<: *backend
     command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py collectstatic --noinput"]
     depends_on:
-      db:
+      postgres:
         condition: service_healthy
+    healthcheck:
+      disable: true
     restart: "no"
 
   backend:
     <<: *backend
-    command: ["daphne", "-b", "0.0.0.0", "-p", "8000", "--proxy-headers", "config.asgi:application"]
 
-  worker:
+  celery-worker:
     <<: *backend
     command: ["celery", "-A", "config", "worker", "-l", "INFO", "--concurrency", "4"]
     healthcheck:
       test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$HOSTNAME --timeout 5 >/dev/null"]
       interval: 60s
       timeout: 15s
+      start_period: 30s
       retries: 3
 
-  beat:
+  # Single instance only: outbox relay, dispatch sweeps, expiries, cleanup.
+  celery-beat:
     <<: *backend
-    # Single instance only: schedules outbox relay, dispatch sweeps, expiries, cleanup.
     command: ["celery", "-A", "config", "beat", "-l", "INFO", "--schedule", "/tmp/celerybeat-schedule"]
     healthcheck:
       disable: true
 
-  consumer-notifications:
+  # The only thing that can mark a Click order as paid.
+  payment-consumer:
     <<: *backend
-    command: ["python", "manage.py", "run_kafka_consumer", "--consumer", "notifications"]
-    depends_on:
-      kafka:
-        condition: service_healthy
-      db:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-    healthcheck:
-      disable: true
+    command: ["python", "manage.py", "run_payment_consumer"]
+    healthcheck: *consumer-health
 
-  consumer-audit:
-    <<: *backend
-    command: ["python", "manage.py", "run_kafka_consumer", "--consumer", "audit"]
-    depends_on:
-      kafka:
-        condition: service_healthy
-      db:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-    healthcheck:
-      disable: true
+  customer-bot:
+    <<: *bot
+    command: ["python", "-m", "volidam_bots.customer"]
+    environment:
+      BOT_TOKEN: ${CUSTOMER_BOT_TOKEN}
+      API_SECRET: ${CUSTOMER_BOT_API_SECRET}
+      API_URL: http://backend:8000/api/v1
+      REDIS_URL: redis://redis:6379/1
+      MINI_APP_URL: https://${MINI_APP_DOMAIN}
 
-  caddy:
+  courier-bot:
+    <<: *bot
+    command: ["python", "-m", "volidam_bots.courier"]
+    environment:
+      BOT_TOKEN: ${COURIER_BOT_TOKEN}
+      API_SECRET: ${COURIER_BOT_API_SECRET}
+      API_URL: http://backend:8000/api/v1
+      REDIS_URL: redis://redis:6379/2
+
+  # Customer Mini App.
+  frontend:
+    <<: *service
     build:
-      context: .
-      dockerfile: infra/caddy/Dockerfile
-    image: volidam-caddy:latest
-    env_file: .env
+      context: ./frontend
+    image: volidam-frontend:latest
+
+  admin:
+    <<: *service
+    build:
+      context: ./admin
+    image: volidam-admin:latest
+
+  # Public entry point: TLS and routing.
+  caddy:
+    <<: *service
+    image: caddy:2.10-alpine
+    environment:
+      API_DOMAIN: ${API_DOMAIN}
+      MINI_APP_DOMAIN: ${MINI_APP_DOMAIN}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
     ports:
       - "80:80"
       - "443:443"
       - "443:443/udp"
     volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - static:/srv/static:ro
       - media:/srv/media:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
       - backend
-    restart: unless-stopped
+      - frontend
+      - admin
+
+  # Optional. Needed only with KAFKA_ENABLED=true, when Volidam's own events also
+  # go through Kafka: docker compose --profile domain-events up -d
+  consumer-notifications:
+    <<: *backend
+    profiles: ["domain-events"]
+    command: ["python", "manage.py", "run_kafka_consumer", "--consumer", "notifications"]
+    healthcheck: *consumer-health
+
+  consumer-audit:
+    <<: *backend
+    profiles: ["domain-events"]
+    command: ["python", "manage.py", "run_kafka_consumer", "--consumer", "audit"]
+    healthcheck: *consumer-health
 
 volumes:
   pgdata:
   redisdata:
-  kafkadata:
   media:
   private_media:
   static:

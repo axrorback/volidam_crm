@@ -10,7 +10,7 @@ mkdir -p "$DEST"
 set -a; . ./.env; set +a
 
 echo "Dumping database..."
-docker compose exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --no-owner > "$DEST/db-$STAMP.dump"
+docker compose exec -T postgres pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --no-owner > "$DEST/db-$STAMP.dump"
 
 echo "Archiving media (public and private)..."
 docker compose run --rm --no-deps -v "$(realpath "$DEST")":/backup --entrypoint sh backend \

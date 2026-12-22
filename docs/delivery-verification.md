@@ -38,7 +38,7 @@ effective = max(0, distance − accuracy)
 | `WARNING` | effective ≤ `delivery_warning_threshold_m` (300 m) | Delivered, order flagged, admins alerted |
 | `CRITICAL` | beyond warning threshold | If `delivery_critical_requires_review` (default on): order stays `ON_THE_WAY` with `delivery_review = PENDING` until an admin decides; otherwise delivered and flagged |
 
-Any non-`VERIFIED` result emits `delivery.location_mismatch` (Kafka), `delivery.discrepancy` (admin live WebSocket) and an audit entry.
+Any non-`VERIFIED` result emits `delivery.location_mismatch` (domain event), `delivery.discrepancy` (admin live WebSocket) and an audit entry.
 
 ## Admin review
 

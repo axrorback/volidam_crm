@@ -112,7 +112,7 @@ export function Row({ label, value, strong = false }: { label: string; value: Re
   return (
     <div className={`flex justify-between gap-4 py-1 ${strong ? 'mt-1 border-t border-line pt-3 text-lg font-bold' : 'text-[15px]'}`}>
       <span className={strong ? '' : 'text-muted'}>{label}</span>
-      <span className="text-right tabular-nums">{value}</span>
+      <span className="text-right">{value}</span>
     </div>
   )
 }

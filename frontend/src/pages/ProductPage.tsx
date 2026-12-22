@@ -32,9 +32,9 @@ export function ProductPage() {
         <p className="text-muted">{product.category.name}</p>
         <h1 className="mt-0.5 text-[26px] leading-tight font-bold">{product.name}, {litres(product.volume_liters)}</h1>
         <p className="mt-3 flex flex-wrap items-baseline gap-x-3">
-          <b className="text-2xl tabular-nums">{money(product.effective_price)}</b>
+          <b className="text-2xl">{money(product.effective_price)}</b>
           {product.discount_percent && (
-            <><s className="text-muted tabular-nums">{money(product.price)}</s><span className="font-semibold text-bad">−{product.discount_percent}%</span></>
+            <><s className="text-muted">{money(product.price)}</s><span className="font-semibold text-bad">−{product.discount_percent}%</span></>
           )}
         </p>
         {product.is_available && product.available_quantity <= LOW_STOCK && (

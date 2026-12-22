@@ -38,7 +38,7 @@ function Line({ line }: { line: CartLine }) {
         </div>
         <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
           <Stepper label={line.product.name} value={line.quantity} max={Math.min(line.available_quantity, MAX_QUANTITY)} onChange={set} />
-          <b className="tabular-nums">{money(line.line_total)}</b>
+          <b>{money(line.line_total)}</b>
         </div>
         {issue && <p className="mt-2 text-sm text-bad">{issue}</p>}
       </div>

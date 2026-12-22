@@ -8,7 +8,7 @@ Three channels, each honest about delivery:
 | Push (FCM via `firebase-admin`) | Same events when the app is in background; courier offers | Best effort; every attempt recorded in `PushLog` with provider result |
 | WebSocket | Live screens | Only while connected; clients refetch after reconnect |
 
-Code: `backend/apps/notifications/` (`services.py`, `push.py`, `tasks.py`), triggered mainly by the `notifications` Kafka consumer ([kafka-events.md](kafka-events.md)).
+Code: `backend/apps/notifications/` (`services.py`, `push.py`, `tasks.py`), triggered mainly by the `notifications` event consumer ([kafka-events.md](kafka-events.md)).
 
 ## Push providers
 
@@ -22,7 +22,7 @@ Code: `backend/apps/notifications/` (`services.py`, `push.py`, `tasks.py`), trig
 
 Apps call `POST /devices/register/` after login and whenever FCM rotates the token (`{token, platform, app, device_id}`); `DELETE /devices/{id}/` on logout. One token belongs to one user; re-registering moves it.
 
-Mobile setup: Android `google-services.json`, iOS `GoogleService-Info.plist` + APNs key in the Firebase console + Push Notifications / Background Modes capabilities. These files are **not** in the repository (see [mobile-development.md](mobile-development.md)).
+Telegram is the main channel: customers and couriers with a linked account get bot messages (`apps/telegram_accounts/tasks.py`, texts in `messages.py`). Blocked bots are detected and skipped. Firebase is only needed once there are mobile apps.
 
 ## What triggers what
 

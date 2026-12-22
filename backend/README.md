@@ -18,6 +18,7 @@ createdb volidam && psql volidam -c "CREATE EXTENSION postgis;"
 #   PUSH_BACKEND=LoggingPushProvider (reports pushes as NOT delivered)
 uv run python manage.py migrate
 uv run python manage.py create_staff --phone +998900000000 --name "Dev Admin" --role SUPERADMIN
+uv run python manage.py seed_demo          # optional demo catalogue, admin and courier
 uv run python manage.py runserver          # HTTP + WebSocket (Daphne via channels[daphne])
 uv run celery -A config worker -l INFO     # separate terminal
 uv run celery -A config beat -l INFO       # separate terminal
@@ -30,21 +31,22 @@ API docs: http://localhost:8000/api/docs/ · Django admin: http://localhost:8000
 ## Tests and lint
 
 ```bash
-uv run pytest            # needs PostgreSQL+PostGIS; uses in-memory channel layer and cache
+uv run pytest -n auto    # needs PostgreSQL+PostGIS; uses in-memory channel layer and cache
 uv run ruff check .
 ```
 
 ## Layout
 
 ```
-config/            settings (base/dev/prod/test), urls, asgi, celery, kafka
+config/            settings (base/dev/prod/test), urls, asgi, celery
+integrations/      click_api (payment adapter), kafka (config, payment.click schema, consumer loop)
 apps/<name>/       models, services (business logic), selectors, serializers, views, urls, tasks
 apps/events/       outbox, relay, consumer registry, run_kafka_consumer command
 apps/tracking/     WebSocket consumers and routing
-tests/             pytest suite (auth, catalog/cart, orders, Click, dispatch, delivery, notifications/events, support, admin, websockets)
+tests/             pytest suite (auth, catalog/cart, orders, payments, Telegram, dispatch, delivery, notifications/events, support, admin, websockets)
 tools/             doc generators
 ```
 
 Settings are 12-factor: everything comes from environment variables, listed in the root `.env.example`. Production uses `config.settings.prod` (set in the Docker image).
 
-More: [../docs](../docs) — architecture, API reference, authentication, Click, dispatch, delivery verification, events, WebSockets, deployment, security.
+More: [../docs](../docs) — architecture, API reference, authentication, payments, dispatch, delivery verification, events, WebSockets, deployment, security.

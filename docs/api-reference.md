@@ -294,9 +294,7 @@ Generated from the OpenAPI schema (156 operations). Paths under `/api/v1/admin/`
 |---|---|---|
 | GET | `/api/v1/payments/{payment_id}/` |  |
 | POST | `/api/v1/payments/{payment_id}/refund/` |  |
-| POST | `/api/v1/payments/click/complete/` | Click SHOP-API Complete (action=1) callback. |
 | POST | `/api/v1/payments/click/initialize/` |  |
-| POST | `/api/v1/payments/click/prepare/` | Click SHOP-API Prepare (action=0) callback. |
 
 ### support
 
@@ -319,3 +317,24 @@ Generated from the OpenAPI schema (156 operations). Paths under `/api/v1/admin/`
 | POST | `/api/v1/support/operator/conversations/{id}/messages/` | Operator dashboard API (OPERATOR, ADMIN, SUPERADMIN). |
 | POST | `/api/v1/support/operator/conversations/{id}/status/` | Operator dashboard API (OPERATOR, ADMIN, SUPERADMIN). |
 | GET | `/api/v1/support/operator/conversations/stats/` | Operator dashboard API (OPERATOR, ADMIN, SUPERADMIN). |
+
+## Telegram
+
+The bot endpoints need the bot's `X-Bot-Secret` and the `X-Telegram-User` header. Caddy removes both headers from public requests, so they work only inside the Docker network. With these headers a linked user can call every other endpoint under their normal permissions.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/bot/session/` | Is this Telegram user linked? |
+| POST | `/api/v1/bot/otp/request/` | Send an SMS code |
+| POST | `/api/v1/bot/otp/verify/` | Check the code and link the account |
+| POST | `/api/v1/bot/register/` | Finish signup. Customer bot only |
+| POST | `/api/v1/auth/telegram/` | Public. Signed Mini App `init_data` → JWT |
+
+## Added for the Mini App
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/config/` | Public. Fees, limits, usable payment methods, support phone |
+| PUT | `/api/v1/cart/products/{product_id}/` | Set the quantity (0 removes). Safe to repeat |
+| POST | `/api/v1/orders/{id}/rating/` | 1 to 5 stars and an optional comment, delivered orders only |
+| GET | `/api/v1/admin/ratings/` | Admin list, filter by `stars` and `courier` |

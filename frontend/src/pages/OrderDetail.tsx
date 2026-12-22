@@ -26,7 +26,7 @@ function Timeline({ order }: { order: Order }) {
             {state === 'current' && <span className="size-2.5 rounded-full bg-water" />}
           </span>
           <span className={`flex-1 ${state === 'next' ? 'text-muted' : ''} ${state === 'current' ? 'font-bold' : ''}`}>{label}</span>
-          {at && <time dateTime={at} className="text-[15px] text-muted tabular-nums">{dateTime(at)}</time>}
+          {at && <time dateTime={at} className="text-[15px] text-muted">{dateTime(at)}</time>}
         </li>
       ))}
     </ol>

@@ -40,6 +40,7 @@ Regenerate after model changes: `cd backend && PYTHONPATH=. uv run python tools/
 | `delivery_warning_threshold_m` | PositiveIntegerField |  |
 | `delivery_critical_requires_review` | BooleanField |  |
 | `delivery_poor_accuracy_m` | PositiveIntegerField |  |
+| `delivery_photo_required` | BooleanField |  |
 | `delivery_photo_max_age_seconds` | PositiveIntegerField |  |
 | `location_min_interval_seconds` | PositiveIntegerField |  |
 | `location_persist_interval_seconds` | PositiveIntegerField |  |
@@ -47,6 +48,7 @@ Regenerate after model changes: `cd backend && PYTHONPATH=. uv run python tools/
 | `location_retention_days` | PositiveIntegerField |  |
 | `courier_inactive_alert_minutes` | PositiveIntegerField |  |
 | `default_low_stock_threshold` | PositiveIntegerField |  |
+| `support_phone` | CharField |  |
 | `updated_at` | DateTimeField |  |
 
 ### IdempotencyRecord (`common_idempotencyrecord`)
@@ -85,6 +87,48 @@ Constraints: `uniq_idempotency_key`
 | `user_permissions` | ManyToManyField | → Permission |
 
 Indexes: `accounts_us_role_2b136f_idx`
+
+## telegram_accounts
+
+
+### TelegramAccount (`telegram_accounts_telegramaccount`)
+
+| Field | Type | Notes |
+|---|---|---|
+| `created_at` | DateTimeField | indexed |
+| `updated_at` | DateTimeField |  |
+| `id` | UUIDField | PK |
+| `user` | ForeignKey | → User; indexed |
+| `bot` | CharField | choices: customer, courier |
+| `telegram_id` | BigIntegerField |  |
+| `username` | CharField |  |
+| `is_blocked` | BooleanField |  |
+
+Constraints: `uniq_telegram_per_bot`, `uniq_user_per_bot`
+
+### TelegramDelivery (`telegram_accounts_telegramdelivery`)
+
+| Field | Type | Notes |
+|---|---|---|
+| `created_at` | DateTimeField | indexed |
+| `updated_at` | DateTimeField |  |
+| `id` | BigAutoField | PK |
+| `notification` | OneToOneField | → Notification; unique |
+| `status` | CharField | indexed; choices: PENDING, SENT, SKIPPED, FAILED |
+| `message_id` | BigIntegerField | nullable |
+| `error` | CharField |  |
+
+### TelegramOfferMessage (`telegram_accounts_telegramoffermessage`)
+
+| Field | Type | Notes |
+|---|---|---|
+| `created_at` | DateTimeField | indexed |
+| `updated_at` | DateTimeField |  |
+| `id` | BigAutoField | PK |
+| `offer` | OneToOneField | → DispatchOffer; unique |
+| `chat_id` | BigIntegerField |  |
+| `message_id` | BigIntegerField |  |
+| `closed_at` | DateTimeField | nullable |
 
 ## authentication
 
@@ -401,9 +445,10 @@ Indexes: `orders_orde_custome_413d7d_idx`, `orders_orde_courier_968f4e_idx`, `or
 | `status` | CharField | indexed; choices: UNPAID, PENDING, PAID, FAILED, CANCELLED, REFUND_PENDING, REFUNDED |
 | `amount` | DecimalField |  |
 | `currency` | CharField |  |
-| `merchant_trans_id` | CharField | unique |
-| `provider_trans_id` | CharField | unique; nullable |
-| `provider_payment_id` | CharField |  |
+| `external_service_id` | CharField |  |
+| `provider_order_id` | CharField | unique; nullable |
+| `payment_url` | CharField |  |
+| `provider_response` | JSONField |  |
 | `paid_at` | DateTimeField | nullable |
 | `collected_by` | ForeignKey | → User; nullable; indexed |
 | `collected_amount` | DecimalField | nullable |
@@ -426,22 +471,6 @@ Constraints: `one_active_payment_per_order`
 | `actor` | ForeignKey | → User; nullable; indexed |
 | `data` | JSONField |  |
 | `created_at` | DateTimeField |  |
-
-### ClickTransaction (`payments_clicktransaction`)
-
-| Field | Type | Notes |
-|---|---|---|
-| `id` | BigAutoField | PK |
-| `payment` | ForeignKey | → Payment; indexed |
-| `click_trans_id` | BigIntegerField | unique |
-| `click_paydoc_id` | BigIntegerField | nullable |
-| `service_id` | BigIntegerField |  |
-| `amount` | DecimalField |  |
-| `state` | CharField | choices: PREPARED, CONFIRMED, CANCELLED |
-| `error_code` | IntegerField |  |
-| `prepared_at` | DateTimeField |  |
-| `confirmed_at` | DateTimeField | nullable |
-| `cancelled_at` | DateTimeField | nullable |
 
 ## couriers
 
@@ -568,6 +597,24 @@ Constraints: `uniq_offer_order`
 | `capture_source` | CharField |  |
 | `device_info` | JSONField |  |
 | `photo_sha256` | CharField | indexed |
+
+## ratings
+
+
+### Rating (`ratings_rating`)
+
+| Field | Type | Notes |
+|---|---|---|
+| `created_at` | DateTimeField | indexed |
+| `updated_at` | DateTimeField |  |
+| `id` | UUIDField | PK |
+| `order` | OneToOneField | → Order; unique |
+| `customer` | ForeignKey | → User; indexed |
+| `courier` | ForeignKey | → User; indexed |
+| `stars` | PositiveSmallIntegerField |  |
+| `comment` | CharField |  |
+
+Constraints: `rating_stars_1_to_5`
 
 ## notifications
 
@@ -774,4 +821,5 @@ Constraints: `uniq_processed_event`
 | `event_type` | CharField |  |
 | `envelope` | JSONField |  |
 | `error` | TextField |  |
+| `resolved_at` | DateTimeField | nullable; indexed |
 | `created_at` | DateTimeField |  |

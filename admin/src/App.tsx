@@ -22,6 +22,7 @@ const OrderDetailPage = lazy(() => import('./pages/OrderDetailPage'))
 const OrdersPage = lazy(() => import('./pages/OrdersPage'))
 const PaymentsPage = lazy(() => import('./pages/PaymentsPage'))
 const ProductsPage = lazy(() => import('./pages/ProductsPage'))
+const RatingsPage = lazy(() => import('./pages/RatingsPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 const StaffPage = lazy(() => import('./pages/StaffPage'))
 const SupportPage = lazy(() => import('./pages/SupportPage'))
@@ -78,6 +79,7 @@ export default function App() {
         <Route path="inventory" element={admin(<InventoryPage />)} />
         <Route path="payments" element={admin(<PaymentsPage />)} />
         <Route path="delivery-proofs" element={admin(<DeliveryProofsPage />)} />
+        <Route path="ratings" element={admin(<RatingsPage />)} />
         <Route path="marketing" element={admin(<MarketingPage />)} />
         <Route path="analytics" element={admin(<AnalyticsPage />)} />
         <Route path="staff" element={admin(<StaffPage />)} />

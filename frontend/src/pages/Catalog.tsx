@@ -102,8 +102,8 @@ function ProductCard({ product }: { product: Product }) {
         </span>
         <span className="mt-2 line-clamp-2 text-[15px] leading-snug">{product.name}, {litres(product.volume_liters)}</span>
         <span className="mt-auto pt-1.5 pb-2.5">
-          <b className="block tabular-nums">{money(product.effective_price)}</b>
-          {product.discount_percent && <s className="block text-sm text-muted tabular-nums">{money(product.price)}</s>}
+          <b className="block">{money(product.effective_price)}</b>
+          {product.discount_percent && <s className="block text-sm text-muted">{money(product.price)}</s>}
         </span>
       </Link>
       <BuyControl product={product} />

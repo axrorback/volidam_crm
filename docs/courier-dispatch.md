@@ -69,7 +69,7 @@ If another courier won, the offer becomes `SUPERSEDED` and the API returns `409 
 stateDiagram-v2
   [*] --> PENDING_PAYMENT: Click checkout
   [*] --> CONFIRMED: Cash checkout
-  PENDING_PAYMENT --> CONFIRMED: Click complete
+  PENDING_PAYMENT --> CONFIRMED: payment.click event
   PENDING_PAYMENT --> CANCELLED
   CONFIRMED --> PREPARING
   CONFIRMED --> READY_FOR_DISPATCH

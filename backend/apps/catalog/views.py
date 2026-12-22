@@ -36,7 +36,7 @@ class CategoryListView(ListAPIView):
     def get_queryset(self):
         return Category.objects.filter(is_active=True).annotate(
             n=Count("products", filter=Q(products__is_active=True))
-        ).filter(n__gt=0)
+        ).filter(n__gt=0).order_by("sort_order", "name")  # Meta.ordering is ignored in GROUP BY queries
 
 
 @extend_schema(tags=["catalog"])

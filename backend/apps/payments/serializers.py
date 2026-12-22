@@ -36,4 +36,4 @@ class ClickInitializeSerializer(serializers.Serializer):
 
 class RefundSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
-    manual = serializers.BooleanField(default=False, help_text="Mark refunded without calling Click (money returned another way)")
+    manual = serializers.BooleanField(default=False, help_text="The money was returned (e.g. in the Click cabinet): record the refund as done")

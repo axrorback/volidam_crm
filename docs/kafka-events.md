@@ -1,5 +1,12 @@
 # Kafka events
 
+Two separate things use Kafka:
+
+1. **`payment.click`**, the owner's external topic. Always consumed, by `payment-consumer`. See [payment-integration.md](payment-integration.md).
+2. **Volidam's own domain events**, described below. Off by default (`KAFKA_ENABLED=false`): the relay then runs the handlers in-process. To send them through Kafka set `KAFKA_ENABLED=true` and start the `domain-events` Compose profile.
+
+The broker is external and private (Tailscale). It is never part of `docker-compose.yml`.
+
 Volidam uses the **transactional outbox** pattern: domain code calls `emit_event()` inside the same database transaction as the state change, writing an `OutboxEvent` row. A relay publishes those rows to Kafka. This guarantees that an event exists if and only if the change was committed.
 
 ## Pipeline
@@ -17,9 +24,9 @@ flowchart LR
 ```
 
 * **Relay** (`apps/events/relay.py`): batches of `OUTBOX_BATCH_SIZE`, row locks with `SKIP LOCKED` so several workers can run safely. Failed publishes back off exponentially (`2^n` s, max 300 s); after `OUTBOX_MAX_RETRIES` the event is marked `DEAD` and copied to `DeadLetterEvent`.
-* **Producer** (`config/kafka.py`): `enable.idempotence=true`, `acks=all`. Message key = `aggregate_id`, so all events for one order are ordered within a partition.
+* **Producer** (`integrations/kafka/config.py`): `enable.idempotence=true`, `acks=all`. Message key = `aggregate_id`, so all events for one order are ordered within a partition.
 * **Consumers** (`manage.py run_kafka_consumer --consumer <group>`): manual commits after processing; **exactly-once effect** via a `ProcessedEvent(consumer, event_id)` unique row written in the same transaction as the handler. Handler failures are retried `--max-retries` times (default 5), then sent to `<prefix>.dlq` and `DeadLetterEvent`.
-* `KAFKA_ENABLED=false` (development/tests): the relay calls the same handlers in-process, still with `ProcessedEvent` idempotency, so behaviour is identical without a broker.
+* `KAFKA_ENABLED=false` (default): the relay calls the same handlers in-process, still with `ProcessedEvent` idempotency, so behaviour is identical without a broker.
 
 ## Envelope
 
@@ -31,7 +38,7 @@ flowchart LR
   "aggregate_type": "order",
   "aggregate_id": "8f0c…",
   "occurred_at": "2026-12-20T10:15:03.120Z",
-  "payload": { "order_id": "8f0c…", "order_number": "VD-000123", "status": "ON_THE_WAY", "previous_status": "PICKED_UP" }
+  "payload": { "order_id": "8f0c…", "order_number": "VLDM-26-001", "status": "ON_THE_WAY", "previous_status": "PICKED_UP" }
 }
 ```
 
@@ -61,6 +68,5 @@ Adding a consumer: decorate a function with `@handles("event.type", consumer="<g
 
 ## Operations
 
-* Kafka in `docker-compose.yml` is a single KRaft broker (replication factor 1). For production use at least 3 brokers or a managed Kafka and raise replication.
-* Inspect dead letters: Django admin → *Dead letter events*, or `docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic volidam.dlq --from-beginning`.
+* Dead letters are in Django admin → *Dead letter events*. Payment events are replayed with `manage.py replay_payment_events`.
 * Replay: fix the handler, then set the outbox row back to `PENDING` (relay) or re-run the handler from the DLQ envelope; `ProcessedEvent` prevents double effects.

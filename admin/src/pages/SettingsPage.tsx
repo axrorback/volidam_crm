@@ -6,10 +6,11 @@ import { formatDateTime } from '../lib/format'
 
 type Settings = Record<string, string | number | boolean | number[] | null>
 
-interface Def { key: string; label: string; type: 'number' | 'decimal' | 'bool' | 'list' | 'select'; hint?: string; options?: [string, string][] }
+interface Def { key: string; label: string; type: 'number' | 'decimal' | 'bool' | 'list' | 'select' | 'text'; hint?: string; options?: [string, string][] }
 
 const SECTIONS: { title: string; fields: Def[] }[] = [
   { title: 'Narx va buyurtma', fields: [
+    { key: 'support_phone', label: "Yordam telefoni", type: 'text', hint: 'Botlar va Mini App shu raqamni ko\'rsatadi' },
     { key: 'delivery_fee', label: "Yetkazish narxi (so'm)", type: 'decimal' },
     { key: 'free_delivery_threshold', label: 'Bepul yetkazish chegarasi', type: 'decimal', hint: "Bo'sh — bepul yetkazish yo'q" },
     { key: 'min_order_amount', label: 'Minimal buyurtma summasi', type: 'decimal' },
@@ -38,6 +39,7 @@ const SECTIONS: { title: string; fields: Def[] }[] = [
     { key: 'batch_average_speed_kmh', label: "O'rtacha tezlik (km/soat)", type: 'decimal' },
   ] },
   { title: 'Yetkazishni tasdiqlash', fields: [
+    { key: 'delivery_photo_required', label: 'Yetkazishda rasm majburiy', type: 'bool' },
     { key: 'delivery_normal_threshold_m', label: 'Normal masofa (m)', type: 'number' },
     { key: 'delivery_warning_threshold_m', label: 'Ogohlantirish chegarasi (m)', type: 'number' },
     { key: 'delivery_critical_requires_review', label: 'Kritik holat admin tekshiruvini talab qiladi', type: 'bool' },
@@ -74,7 +76,7 @@ export default function SettingsPage() {
         const v = form[d.key]
         if (d.type === 'bool') body[d.key] = Boolean(v)
         else if (d.type === 'list') body[d.key] = String(v).split(',').map((x) => Number(x.trim())).filter((x) => !Number.isNaN(x) && x > 0)
-        else if (d.type === 'select') body[d.key] = String(v)
+        else if (d.type === 'select' || d.type === 'text') body[d.key] = String(v)
         else body[d.key] = v === '' ? null : String(v)
       }
       return api.patch<Settings>('/admin/settings/', body)
@@ -88,7 +90,7 @@ export default function SettingsPage() {
     const v = form[d.key]
     if (d.type === 'bool') return <label className="flex items-center gap-2 pt-1 text-sm"><input type="checkbox" checked={Boolean(v)} onChange={(e) => setForm({ ...form, [d.key]: e.target.checked })} /> Yoqilgan</label>
     if (d.type === 'select') return <Select value={String(v ?? '')} onChange={(e) => setForm({ ...form, [d.key]: e.target.value })}>{d.options!.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
-    return <Input type={d.type === 'list' ? 'text' : 'number'} step={d.type === 'decimal' ? 'any' : 1} value={String(v ?? '')} onChange={(e) => setForm({ ...form, [d.key]: e.target.value })} />
+    return <Input type={d.type === 'list' || d.type === 'text' ? 'text' : 'number'} step={d.type === 'decimal' ? 'any' : 1} value={String(v ?? '')} onChange={(e) => setForm({ ...form, [d.key]: e.target.value })} />
   }
   return (
     <div className="space-y-4">

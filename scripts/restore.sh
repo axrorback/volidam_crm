@@ -11,9 +11,9 @@ set -a; . ./.env; set +a
 read -r -p "This will overwrite database '$POSTGRES_DB'. Type the database name to continue: " CONFIRM
 [ "$CONFIRM" = "$POSTGRES_DB" ] || { echo "Aborted."; exit 1; }
 
-docker compose stop backend worker beat consumer-notifications consumer-audit caddy || true
-docker compose up -d db
-docker compose exec -T db pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner < "$DUMP"
+docker compose stop caddy customer-bot courier-bot backend celery-worker celery-beat payment-consumer consumer-notifications consumer-audit || true
+docker compose up -d --wait postgres
+docker compose exec -T postgres pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner < "$DUMP"
 
 if [ -n "$MEDIA" ]; then
   docker compose run --rm --no-deps -v "$(realpath "$(dirname "$MEDIA")")":/backup --entrypoint sh backend \

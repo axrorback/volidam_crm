@@ -16,7 +16,11 @@ docker compose exec backend python manage.py create_staff --phone +998901234567 
 # password prompted interactively (or VOLIDAM_STAFF_PASSWORD env for automation)
 ```
 
-## OTP flow (mobile)
+## Telegram
+
+Both bots verify the phone with the same OTP flow and then link the Telegram ID to the user (`TelegramAccount`). A courier account must already exist: only an admin creates couriers. The Mini App sends Telegram's signed `initData`; the server checks the signature and its age and returns the normal JWT pair.
+
+## OTP flow
 
 ```mermaid
 sequenceDiagram

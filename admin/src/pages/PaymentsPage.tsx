@@ -21,7 +21,7 @@ export default function PaymentsPage() {
       <PageHeader title="To'lovlar" />
       <Card>
         <div className="mb-3 flex flex-wrap gap-2">
-          <Input placeholder="Buyurtma raqami yoki tranzaksiya ID" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} className="w-72" />
+          <Input placeholder="Buyurtma raqami yoki Click ID" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} className="w-72" />
           <Select value={method} onChange={(e) => { setMethod(e.target.value); setPage(1) }} className="w-36" aria-label="Usul">
             <option value="">Barcha usullar</option>
             <option value="CASH">Naqd</option>
@@ -43,7 +43,7 @@ export default function PaymentsPage() {
             { key: 'm', header: 'Usul', render: (r) => (r.method === 'CASH' ? 'Naqd' : 'Click') },
             { key: 's', header: 'Holat', render: (r) => <StatusBadge status={r.status} kind="payment" /> },
             { key: 'a', header: 'Summa', render: (r) => formatMoney(r.amount), className: 'text-right' },
-            { key: 't', header: 'Click ID', render: (r) => r.provider_trans_id ?? '—' },
+            { key: 't', header: 'Click ID', render: (r) => r.provider_order_id ?? '—' },
             { key: 'p', header: "To'langan", render: (r) => formatDateTime(r.paid_at) },
             { key: 'c', header: 'Yaratilgan', render: (r) => formatDateTime(r.created_at) },
           ]}
@@ -57,10 +57,9 @@ export default function PaymentsPage() {
 
 function PaymentModal({ payment, onClose, onChanged }: { payment: Payment; onClose: () => void; onChanged: () => void }) {
   const [reason, setReason] = useState('')
-  const [manual, setManual] = useState(payment.method === 'CASH')
   const [error, setError] = useState<string | null>(null)
   const refund = useMutation({
-    mutationFn: () => api.post(`/payments/${payment.id}/refund/`, { reason, manual }),
+    mutationFn: () => api.post(`/payments/${payment.id}/refund/`, { reason, manual: true }),
     onSuccess: onChanged,
     onError: (e) => setError(errorMessage(e)),
   })
@@ -70,8 +69,8 @@ function PaymentModal({ payment, onClose, onChanged }: { payment: Payment; onClo
       <dl className="grid grid-cols-2 gap-2 text-sm md:grid-cols-3">
         <div><dt className="text-xs text-slate-500">Holat</dt><dd><StatusBadge status={payment.status} kind="payment" /></dd></div>
         <div><dt className="text-xs text-slate-500">Summa</dt><dd>{formatMoney(payment.amount)}</dd></div>
-        <div><dt className="text-xs text-slate-500">Merchant trans ID</dt><dd className="break-all">{payment.merchant_trans_id}</dd></div>
-        <div><dt className="text-xs text-slate-500">Click trans ID</dt><dd>{payment.provider_trans_id ?? '—'}</dd></div>
+        <div><dt className="text-xs text-slate-500">Click buyurtma ID</dt><dd className="break-all">{payment.provider_order_id ?? '—'}</dd></div>
+        <div><dt className="text-xs text-slate-500">Hisob identifikatori</dt><dd className="break-all">{payment.external_service_id || '—'}</dd></div>
         <div><dt className="text-xs text-slate-500">Naqd yig'gan</dt><dd>{payment.collected_by_name ?? '—'}</dd></div>
         <div><dt className="text-xs text-slate-500">Qaytarilgan</dt><dd>{formatDateTime(payment.refunded_at)}</dd></div>
         {payment.failure_reason && <div className="col-span-full text-red-600">{payment.failure_reason}</div>}
@@ -89,13 +88,11 @@ function PaymentModal({ payment, onClose, onChanged }: { payment: Payment; onClo
         <div className="mt-4 space-y-2 rounded border border-amber-200 bg-amber-50 p-3">
           <div className="text-sm font-semibold">Pulni qaytarish</div>
           <Field label="Sabab"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={manual} onChange={(e) => setManual(e.target.checked)} />
-            Qo'lda qaytarildi (Click API chaqirilmaydi — pul boshqa yo'l bilan qaytarilgan)
-          </label>
-          {payment.method === 'CLICK' && !manual && <p className="text-xs text-slate-600">Click Merchant API orqali qaytarish so'raladi. Natija Click javobiga qarab belgilanadi.</p>}
+          <p className="text-xs text-slate-600">
+            {payment.method === 'CLICK' ? "Avval pulni Click kabinetida qaytaring." : 'Avval pulni mijozga bering.'} Bu tugma qaytarilganini faqat qayd etadi.
+          </p>
           {error && <div className="text-sm text-red-600">{error}</div>}
-          <Button variant="danger" loading={refund.isPending} onClick={() => confirm("Pulni qaytarishni tasdiqlaysizmi?") && refund.mutate()}>Qaytarish</Button>
+          <Button variant="danger" loading={refund.isPending} onClick={() => confirm("Pul mijozga qaytarilganini tasdiqlaysizmi?") && refund.mutate()}>Qaytarildi deb belgilash</Button>
         </div>
       )}
     </Modal>
