@@ -106,6 +106,18 @@ def update_item(user, item_id, quantity: int) -> CartItem:
     return item
 
 
+@transaction.atomic
+def set_product_quantity(user, product_id, quantity: int) -> None:
+    """Make the cart hold exactly ``quantity`` units. Safe to repeat; 0 removes the product."""
+    cart = Cart.objects.select_for_update().get(pk=get_cart(user).pk)
+    if quantity == 0:
+        CartItem.objects.filter(cart=cart, product_id=product_id).delete()
+        return
+    if not Product.objects.purchasable().filter(id=product_id).exists():
+        raise NotFound("Product is not available.", "PRODUCT_UNAVAILABLE")
+    CartItem.objects.update_or_create(cart=cart, product_id=product_id, defaults={"quantity": quantity})
+
+
 def remove_item(user, item_id) -> None:
     deleted, _ = CartItem.objects.filter(id=item_id, cart__user=user).delete()
     if not deleted:

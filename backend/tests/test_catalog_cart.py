@@ -78,3 +78,22 @@ def test_clear_cart(customer, product, sys_settings):
     add_to_cart(customer, product, 2)
     c = client_for(customer)
     assert c.delete("/api/v1/cart/clear/").json()["data"]["items"] == []
+
+
+def test_set_product_quantity_is_repeatable(customer, product):
+    client = client_for(customer)
+    url = f"/api/v1/cart/products/{product.id}/"
+    for _ in range(2):
+        data = client.put(url, {"quantity": 3}, format="json").json()["data"]
+        assert [i["quantity"] for i in data["items"]] == [3]
+    for _ in range(2):
+        response = client.put(url, {"quantity": 0}, format="json")
+        assert response.status_code == 200
+        assert response.json()["data"]["items"] == []
+
+
+def test_set_quantity_rejects_inactive_product(customer, product):
+    product.is_active = False
+    product.save()
+    response = client_for(customer).put(f"/api/v1/cart/products/{product.id}/", {"quantity": 1}, format="json")
+    assert response.status_code == 404

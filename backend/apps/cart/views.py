@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 from apps.common.permissions import IsCustomer
 
 from . import services
-from .serializers import CartItemAddSerializer, CartItemUpdateSerializer, serialize_summary
+from .serializers import CartItemAddSerializer, CartItemUpdateSerializer, CartProductQuantitySerializer, serialize_summary
 
 
 def cart_response(request, http_status=status.HTTP_200_OK):
@@ -45,6 +45,19 @@ class CartItemDetailView(APIView):
     @extend_schema(tags=["cart"], responses=None)
     def delete(self, request, item_id):
         services.remove_item(request.user, item_id)
+        return cart_response(request)
+
+
+class CartProductView(APIView):
+    """Set the quantity of one product. Used by quantity steppers: repeating a call changes nothing."""
+
+    permission_classes = [IsCustomer]
+
+    @extend_schema(tags=["cart"], request=CartProductQuantitySerializer, responses=None)
+    def put(self, request, product_id):
+        ser = CartProductQuantitySerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        services.set_product_quantity(request.user, product_id, ser.validated_data["quantity"])
         return cart_response(request)
 
 

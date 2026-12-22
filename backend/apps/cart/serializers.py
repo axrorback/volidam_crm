@@ -12,6 +12,10 @@ class CartItemUpdateSerializer(serializers.Serializer):
     quantity = serializers.IntegerField(min_value=1, max_value=MAX_ITEM_QUANTITY)
 
 
+class CartProductQuantitySerializer(serializers.Serializer):
+    quantity = serializers.IntegerField(min_value=0, max_value=MAX_ITEM_QUANTITY)
+
+
 def serialize_summary(summary, request=None) -> dict:
     def img(product):
         if not product.image:

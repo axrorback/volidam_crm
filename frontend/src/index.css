@@ -1,0 +1,79 @@
+@import "tailwindcss";
+@import "@fontsource-variable/onest";
+@import "leaflet/dist/leaflet.css";
+
+/* Telegram tells us light or dark; `data-theme` is set in lib/telegram.ts. */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+:root {
+  color-scheme: light;
+  --c-page: #eef4f8;
+  --c-card: #ffffff;
+  --c-sunken: #e1ebf2;
+  --c-ink: #0c2233;
+  --c-muted: #587084;
+  --c-line: #d5e2eb;
+  --c-water: #0067c8;
+  --c-on-water: #ffffff;
+  --c-tint: #d9ecfb;
+  --c-ok: #0b7a4b;
+  --c-warn: #a14a00;
+  --c-warn-tint: #ffecd6;
+  --c-bad: #bd2433;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --c-page: #0b1720;
+  --c-card: #142430;
+  --c-sunken: #1e3341;
+  --c-ink: #eaf3f9;
+  --c-muted: #93abbc;
+  --c-line: #26404f;
+  --c-water: #4aa8ff;
+  --c-on-water: #04182a;
+  --c-tint: #143a5a;
+  --c-ok: #4fce94;
+  --c-warn: #ffb566;
+  --c-warn-tint: #3d2a14;
+  --c-bad: #ff8088;
+}
+
+@theme inline {
+  --font-sans: "Onest Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-page: var(--c-page);
+  --color-card: var(--c-card);
+  --color-sunken: var(--c-sunken);
+  --color-ink: var(--c-ink);
+  --color-muted: var(--c-muted);
+  --color-line: var(--c-line);
+  --color-water: var(--c-water);
+  --color-on-water: var(--c-on-water);
+  --color-tint: var(--c-tint);
+  --color-ok: var(--c-ok);
+  --color-warn: var(--c-warn);
+  --color-warn-tint: var(--c-warn-tint);
+  --color-bad: var(--c-bad);
+}
+
+@layer base {
+  html, body, #root { min-height: 100%; }
+  body {
+    @apply bg-page text-ink antialiased;
+    font-size: 16px;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+  button, a { touch-action: manipulation; }
+  button:not(:disabled) { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--c-water); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { animation: none !important; transition: none !important; }
+  }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
+.leaflet-container { height: 100%; width: 100%; font-family: inherit; }
