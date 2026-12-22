@@ -116,8 +116,13 @@ services:
   celery-beat:
     <<: *backend
     command: ["celery", "-A", "config", "beat", "-l", "INFO", "--schedule", "/tmp/celerybeat-schedule"]
+    # Beat saves its schedule every 3 minutes, so an old file means it is stuck.
     healthcheck:
-      disable: true
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp -name 'celerybeat-schedule*' -mmin -10)\""]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
 
   # The only thing that can mark a Click order as paid.
   payment-consumer:
