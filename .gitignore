@@ -40,3 +40,6 @@ mobile/ios/build/
 # Docker secrets folder (firebase.json etc.)
 secrets/
 backups/
+
+# Local Redis snapshots
+*.rdb
