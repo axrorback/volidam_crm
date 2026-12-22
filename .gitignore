@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+backend/staticfiles/
+backend/media/
+backend/private_media/
+*.sqlite3
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+*.pem
+firebase-service-account*.json
+google-services.json
+GoogleService-Info.plist
+
+# Node
+node_modules/
+dist/
+coverage/
+*.log
+
+# Mobile
+mobile/android/app/build/
+mobile/android/.gradle/
+mobile/ios/Pods/
+mobile/ios/build/
+*.keystore
+!debug.keystore
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
+
+# Docker secrets folder (firebase.json etc.)
+secrets/
+backups/

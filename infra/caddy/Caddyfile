@@ -1,0 +1,88 @@
+{
+	email {$ACME_EMAIL}
+	# Structured access logs without query strings (WebSocket ?token= must never be logged).
+	log {
+		format json
+	}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		X-Frame-Options "DENY"
+		-Server
+	}
+}
+
+(backend) {
+	# WebSockets are proxied transparently by reverse_proxy.
+	reverse_proxy backend:8000 {
+		header_up X-Forwarded-Proto {scheme}
+		health_uri /health/live/
+	}
+}
+
+(logging) {
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete token
+				}
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+			}
+		}
+	}
+}
+
+# Public API for the mobile apps + Click callbacks.
+{$API_DOMAIN} {
+	import security_headers
+	import logging
+	encode zstd gzip
+	request_body {
+		max_size 12MB
+	}
+	handle_path /static/* {
+		root * /srv/static
+		file_server
+	}
+	# Public media only (product/category/banner images). Private files
+	# (delivery proofs, chat attachments) live in another volume that Caddy
+	# never mounts; they are streamed by authenticated API endpoints.
+	handle_path /media/* {
+		root * /srv/media
+		file_server
+	}
+	handle {
+		import backend
+	}
+}
+
+# Admin / operator dashboard (SPA) on its own origin; API and WS are proxied
+# so the browser talks to a single origin.
+{$ADMIN_DOMAIN} {
+	import security_headers
+	import logging
+	encode zstd gzip
+	header Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: https://{$API_DOMAIN} https://*.tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://{$ADMIN_DOMAIN}; frame-ancestors 'none'"
+	handle /api/* {
+		import backend
+	}
+	handle /ws/* {
+		import backend
+	}
+	handle_path /media/* {
+		root * /srv/media
+		file_server
+	}
+	handle {
+		root * /srv/admin
+		try_files {path} /index.html
+		file_server
+	}
+}

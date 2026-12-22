@@ -1,0 +1,6 @@
+from django.apps import AppConfig
+
+
+class AdvertisementsConfig(AppConfig):
+    name = "apps.advertisements"
+    label = "advertisements"

@@ -1,0 +1,11 @@
+# Root build context is used only by infra/caddy/Dockerfile (admin SPA + Caddyfile).
+**/node_modules
+**/dist
+.git
+.env
+.env.*
+secrets
+backups
+mobile
+backend
+docs
