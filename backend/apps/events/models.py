@@ -62,4 +62,5 @@ class DeadLetterEvent(models.Model):
     event_type = models.CharField(max_length=64, blank=True)
     envelope = models.JSONField()
     error = models.TextField()
+    resolved_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)

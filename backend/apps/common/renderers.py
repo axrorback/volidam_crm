@@ -27,7 +27,3 @@ class EnvelopeJSONRenderer(JSONRenderer):
                 message = data.pop("_message")
             payload = {"success": True, "data": data, "message": message}
         return super().render(payload, accepted_media_type, renderer_context)
-
-
-class RawJSONRenderer(JSONRenderer):
-    """Plain JSON renderer used by third-party callbacks (Click)."""

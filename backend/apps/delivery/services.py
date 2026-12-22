@@ -63,11 +63,14 @@ def _finish_delivery(order: Order, actor, comment: str) -> None:
     )
 
 
-def complete_delivery(order_id, courier, *, photo, latitude: float, longitude: float, accuracy: float | None,
-                      captured_at, note: str = "", capture_source: str = "camera", device_info: dict | None = None) -> DeliveryProof:
+def complete_delivery(order_id, courier, *, latitude: float, longitude: float, accuracy: float | None,
+                      captured_at, photo=None, note: str = "", capture_source: str = "camera", device_info: dict | None = None) -> DeliveryProof:
     s = SystemSettings.load()
     now = timezone.now()
-    if capture_source != "camera":
+    if photo is None and s.delivery_photo_required:
+        raise ServiceError("A photo is required to complete the delivery.", "PHOTO_REQUIRED")
+    # The courier bot accepts only photos sent straight to the chat, never forwarded ones.
+    if capture_source not in ("camera", "telegram"):
         raise ServiceError("Delivery proof must be captured with the in-app camera.", "CAMERA_REQUIRED")
     if timezone.is_naive(captured_at):
         captured_at = timezone.make_aware(captured_at)
@@ -77,7 +80,7 @@ def complete_delivery(order_id, courier, *, photo, latitude: float, longitude: f
         point = make_point(latitude, longitude)
     except ValueError as exc:
         raise ServiceError("Invalid GPS coordinates.", "INVALID_LOCATION") from exc
-    digest = _sha256(photo)
+    digest = _sha256(photo) if photo else ""
 
     with transaction.atomic():
         order = Order.objects.select_for_update().filter(pk=order_id, courier=courier).first()
@@ -90,7 +93,7 @@ def complete_delivery(order_id, courier, *, photo, latitude: float, longitude: f
         if order.payment_status != PaymentStatus.PAID:
             code = "CASH_NOT_CONFIRMED" if order.payment_method == "CASH" else "PAYMENT_NOT_CONFIRMED"
             raise Conflict("Payment must be confirmed before completing the delivery.", code)
-        if DeliveryProof.objects.filter(photo_sha256=digest).exists():
+        if digest and DeliveryProof.objects.filter(photo_sha256=digest).exists():
             raise ServiceError("This photo was already used as delivery proof.", "DUPLICATE_PHOTO")
 
         dest = order.delivery_location
@@ -103,7 +106,8 @@ def complete_delivery(order_id, courier, *, photo, latitude: float, longitude: f
             device_info=device_info or {}, photo_sha256=digest,
             review_status=ReviewStatus.PENDING if needs_review else ReviewStatus.NOT_REQUIRED,
         )
-        proof.photo.save(f"{order.order_number}.jpg", photo, save=False)
+        if photo:
+            proof.photo.save(f"{order.order_number}.jpg", photo, save=False)
         proof.save()
 
         if result != VerificationResult.VERIFIED:

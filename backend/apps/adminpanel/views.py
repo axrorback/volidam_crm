@@ -44,6 +44,8 @@ from apps.orders.models import Order, OrderStatus
 from apps.orders.serializers import CancelSerializer
 from apps.payments.models import Payment
 from apps.payments.serializers import AdminPaymentSerializer
+from apps.ratings.models import Rating
+from apps.ratings.serializers import AdminRatingSerializer
 
 from .selectors import live_map_snapshot
 from .serializers import (
@@ -423,7 +425,7 @@ class OrderAdminViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, AdminV
 class PaymentAdminViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, AdminViewSet):
     serializer_class = AdminPaymentSerializer
     filterset_fields = ["method", "status"]
-    search_fields = ["order__order_number", "merchant_trans_id", "provider_trans_id"]
+    search_fields = ["order__order_number", "external_service_id", "provider_order_id"]
     ordering = ["-created_at"]
 
     def get_queryset(self):
@@ -442,6 +444,8 @@ class DeliveryProofAdminViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin
     @action(detail=True, methods=["get"])
     def photo(self, request, pk=None):
         proof = self.get_object()
+        if not proof.photo:
+            raise NotFound("This delivery has no photo.")
         audit(request.user, "delivery.proof_photo_viewed", proof, request=request)
         resp = FileResponse(proof.photo.open("rb"), content_type="image/jpeg")
         resp["Cache-Control"] = "private, no-store"
@@ -454,6 +458,15 @@ class DeliveryProofAdminViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin
         ser.is_valid(raise_exception=True)
         proof = review_proof(pk, request.user, ser.validated_data["approve"], ser.validated_data["comment"])
         return Response(DeliveryProofSerializer(proof).data)
+
+
+@extend_schema(tags=["admin-ratings"])
+class RatingAdminViewSet(mixins.ListModelMixin, AdminViewSet):
+    serializer_class = AdminRatingSerializer
+    filterset_fields = ["stars", "courier"]
+    search_fields = ["order__order_number", "customer__full_name", "courier__full_name", "comment"]
+    ordering = ["-created_at"]
+    queryset = Rating.objects.select_related("order", "customer", "courier")
 
 
 @extend_schema(tags=["admin-marketing"])

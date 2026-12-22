@@ -1,9 +1,11 @@
 from .base import *  # noqa: F401,F403
-from .base import SECRET_KEY, env
+from .base import CLICK_GATEWAY, SECRET_KEY, env
 
 DEBUG = False
 if SECRET_KEY.startswith("insecure"):
     raise RuntimeError("DJANGO_SECRET_KEY must be set in production")
+if "Stub" in CLICK_GATEWAY:
+    raise RuntimeError("The stub Click gateway must not be used in production")
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=True)

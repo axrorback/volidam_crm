@@ -55,7 +55,7 @@ class SystemSettings(models.Model):
 
     # Dispatch
     dispatch_radii_km = models.JSONField(default=list, help_text="Ascending list of search radii, e.g. [1, 2, 5]")
-    offer_ttl_seconds = models.PositiveIntegerField(default=30, validators=[MinValueValidator(5)])
+    offer_ttl_seconds = models.PositiveIntegerField(default=60, validators=[MinValueValidator(5)])
     offer_fanout = models.PositiveSmallIntegerField(default=3, validators=[MinValueValidator(1)])
     assignment_accept_timeout_seconds = models.PositiveIntegerField(default=120)
     courier_location_stale_seconds = models.PositiveIntegerField(default=180)
@@ -80,6 +80,7 @@ class SystemSettings(models.Model):
     delivery_warning_threshold_m = models.PositiveIntegerField(default=300)
     delivery_critical_requires_review = models.BooleanField(default=True)
     delivery_poor_accuracy_m = models.PositiveIntegerField(default=75)
+    delivery_photo_required = models.BooleanField(default=True, help_text="Couriers must attach a photo to complete a delivery")
     delivery_photo_max_age_seconds = models.PositiveIntegerField(default=600)
 
     # Location
@@ -92,9 +93,12 @@ class SystemSettings(models.Model):
     # Inventory
     default_low_stock_threshold = models.PositiveIntegerField(default=20)
 
+    # Contacts
+    support_phone = models.CharField(max_length=20, blank=True, help_text="Shown to customers and couriers")
+
     updated_at = models.DateTimeField(auto_now=True)
 
-    CACHE_KEY = "system-settings:v1"
+    CACHE_KEY = "system-settings:v2"
 
     class Meta:
         verbose_name = "system settings"

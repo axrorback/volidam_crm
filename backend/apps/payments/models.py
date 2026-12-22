@@ -1,15 +1,9 @@
 from __future__ import annotations
 
-import secrets
-
 from django.db import models
 
 from apps.common.models import UUIDModel
 from apps.orders.models import PaymentMethod, PaymentStatus
-
-
-def _merchant_trans_id() -> str:
-    return secrets.token_hex(10)
 
 
 class Payment(UUIDModel):
@@ -20,9 +14,11 @@ class Payment(UUIDModel):
     status = models.CharField(max_length=16, choices=PaymentStatus.choices, default=PaymentStatus.UNPAID, db_index=True)
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     currency = models.CharField(max_length=3, default="UZS")
-    merchant_trans_id = models.CharField(max_length=40, unique=True, default=_merchant_trans_id)
-    provider_trans_id = models.CharField(max_length=64, null=True, blank=True, unique=True)
-    provider_payment_id = models.CharField(max_length=64, blank=True, help_text="click_paydoc_id")
+    # Filled when the external Click API creates the payment.
+    external_service_id = models.CharField(max_length=64, blank=True, help_text="Identifier sent to the Click API")
+    provider_order_id = models.CharField(max_length=64, null=True, blank=True, unique=True, help_text="Order id issued by the Click API")
+    payment_url = models.URLField(max_length=1000, blank=True)
+    provider_response = models.JSONField(default=dict, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
     collected_by = models.ForeignKey(
         "accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="collected_payments",
@@ -42,7 +38,7 @@ class Payment(UUIDModel):
 
 
 class PaymentEvent(models.Model):
-    """Append-only audit trail for every payment state change and callback."""
+    """Append-only audit trail for every payment state change and provider event."""
 
     id = models.BigAutoField(primary_key=True)
     payment = models.ForeignKey(Payment, on_delete=models.CASCADE, related_name="events")
@@ -55,24 +51,3 @@ class PaymentEvent(models.Model):
 
     class Meta:
         ordering = ["created_at", "id"]
-
-
-class ClickTransaction(models.Model):
-    """One row per Click ``click_trans_id``; its integer PK is ``merchant_prepare_id``."""
-
-    class State(models.TextChoices):
-        PREPARED = "PREPARED"
-        CONFIRMED = "CONFIRMED"
-        CANCELLED = "CANCELLED"
-
-    id = models.BigAutoField(primary_key=True)
-    payment = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="click_transactions")
-    click_trans_id = models.BigIntegerField(unique=True)
-    click_paydoc_id = models.BigIntegerField(null=True)
-    service_id = models.BigIntegerField()
-    amount = models.DecimalField(max_digits=14, decimal_places=2)
-    state = models.CharField(max_length=10, choices=State.choices, default=State.PREPARED)
-    error_code = models.IntegerField(default=0)
-    prepared_at = models.DateTimeField(auto_now_add=True)
-    confirmed_at = models.DateTimeField(null=True, blank=True)
-    cancelled_at = models.DateTimeField(null=True, blank=True)

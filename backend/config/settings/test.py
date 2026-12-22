@@ -13,10 +13,16 @@ SMS_BACKEND = "apps.authentication.sms.InMemorySMSProvider"
 PUSH_BACKEND = "apps.notifications.push.InMemoryPushProvider"
 GEOCODER_BACKEND = "apps.addresses.geocoding.NullGeocoder"
 KAFKA_ENABLED = False
-CLICK_SERVICE_ID = "1001"
-CLICK_MERCHANT_ID = "2002"
-CLICK_MERCHANT_USER_ID = "3003"
-CLICK_SECRET_KEY = "click-test-secret"
+KAFKA_BOOTSTRAP_SERVERS = "kafka.invalid:9092"
+CLICK_GATEWAY = "integrations.click_api.gateways.StubClickGateway"
+CLICK_RETURN_URL = "https://app.example.uz/"
+CLICK_EXTERNAL_SERVICE_ID = ""
+TELEGRAM_BACKEND = "apps.telegram_accounts.client.InMemoryTelegramClient"
+CUSTOMER_BOT_TOKEN = "111:customer-test-token"
+COURIER_BOT_TOKEN = "222:courier-test-token"
+CUSTOMER_BOT_API_SECRET = "customer-bot-api-secret"
+COURIER_BOT_API_SECRET = "courier-bot-api-secret"
+MINI_APP_URL = "https://app.example.uz"
 REST_FRAMEWORK = {
     **REST_FRAMEWORK,
     "DEFAULT_THROTTLE_CLASSES": [],

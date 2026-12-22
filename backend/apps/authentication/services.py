@@ -129,6 +129,27 @@ def verify_otp(phone: str, code: str, app: str) -> OTPChallenge:
     return challenge
 
 
+def resolve_login_user(phone: str, app: str) -> User | None:
+    """Return the account allowed to log in to ``app`` or None if the phone is new.
+
+    Call only after the phone was verified. Raises when the account exists but
+    may not use this application.
+    """
+    user = User.objects.filter(phone=phone).first()
+    if app == AppKind.COURIER:
+        profile = getattr(user, "courier_profile", None) if user else None
+        if not user or user.role != Role.COURIER or not user.is_active or not profile or not profile.is_authorized:
+            raise ServiceError("This phone number is not authorized for courier access.", "COURIER_NOT_AUTHORIZED", status_code=403)
+        return user
+    if user is None:
+        return None
+    if user.role != Role.CUSTOMER:
+        raise ServiceError("Use the application that matches your account.", "WRONG_APPLICATION", status_code=403)
+    if not user.is_active:
+        raise ServiceError("This account is suspended.", "ACCOUNT_SUSPENDED", status_code=403)
+    return user
+
+
 def create_registration_token(phone: str) -> str:
     token = secrets.token_urlsafe(32)
     RegistrationChallenge.objects.create(

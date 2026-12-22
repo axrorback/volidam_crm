@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import io
+import json
 import uuid
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -20,6 +22,8 @@ from apps.couriers.services import create_courier, go_online, record_location
 from apps.inventory.models import Warehouse
 from apps.inventory.services import receive
 from apps.notifications.push import InMemoryPushProvider
+from apps.telegram_accounts.client import InMemoryTelegramClient
+from integrations.click_api.gateways import StubClickGateway
 
 # Tashkent reference points
 WAREHOUSE = (41.3111, 69.2797)
@@ -33,6 +37,8 @@ def _clean_providers(settings):
     InMemorySMSProvider.outbox.clear()
     InMemoryPushProvider.sent.clear()
     InMemoryPushProvider.invalid_tokens.clear()
+    InMemoryTelegramClient.reset()
+    StubClickGateway.reset()
     from django.core.cache import cache
 
     cache.clear()
@@ -154,3 +160,41 @@ def run_outbox():
 
     while publish_pending():
         pass
+
+
+PAYMENT_FIXTURES = Path(__file__).parent / "fixtures" / "payment_click"
+
+
+def paid_event(payment=None, **overrides) -> dict:
+    """The owner's sample payment.click event, addressed to ``payment``."""
+    data = json.loads((PAYMENT_FIXTURES / "paid.json").read_text())
+    if payment is not None:
+        data |= {"order_id": payment.provider_order_id, "order_account": payment.external_service_id, "amount_uzs": f"{payment.amount:.0f}"}
+    return data | overrides
+
+
+class FakeMessage:
+    def __init__(self, body, offset=0):
+        self._value = body if isinstance(body, bytes | None) else json.dumps(body).encode()
+        self._offset = offset
+
+    def value(self):
+        return self._value
+
+    def topic(self):
+        return "payment.click"
+
+    def partition(self):
+        return 0
+
+    def offset(self):
+        return self._offset
+
+    def error(self):
+        return None
+
+
+def pay_with_click(payment) -> None:
+    from apps.payments.click_events import handle_message
+
+    handle_message(FakeMessage(paid_event(payment)))

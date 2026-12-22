@@ -6,6 +6,34 @@ from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
 from django.http import JsonResponse
+from drf_spectacular.utils import extend_schema
+from rest_framework import permissions
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .models import SystemSettings
+
+
+class PublicConfigView(APIView):
+    """What a client needs before login: prices, limits and usable payment methods."""
+
+    authentication_classes: list = []
+    permission_classes = [permissions.AllowAny]
+
+    @extend_schema(tags=["config"], responses=None)
+    def get(self, request):
+        from apps.payments.services import click_available
+
+        s = SystemSettings.load()
+        return Response({
+            "currency": s.currency,
+            "delivery_fee": str(s.delivery_fee),
+            "free_delivery_threshold": str(s.free_delivery_threshold),
+            "min_order_amount": str(s.min_order_amount),
+            "payment_methods": ["CASH", "CLICK"] if click_available() else ["CASH"],
+            "support_phone": s.support_phone,
+            "delivery_photo_required": s.delivery_photo_required,
+        })
 
 
 def health_live(request):

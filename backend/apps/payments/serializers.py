@@ -15,8 +15,8 @@ class PaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
         fields = [
-            "id", "order", "order_number", "method", "status", "amount", "currency", "merchant_trans_id",
-            "provider_trans_id", "paid_at", "collected_by", "collected_amount", "refunded_at", "refund_amount",
+            "id", "order", "order_number", "method", "status", "amount", "currency", "external_service_id",
+            "provider_order_id", "paid_at", "collected_by", "collected_amount", "refunded_at", "refund_amount",
             "failure_reason", "created_at",
         ]
 

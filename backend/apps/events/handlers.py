@@ -20,6 +20,18 @@ ORDER_STATUS_TEXT = {
 }
 
 
+@handles("order.created", consumer="notifications")
+def notify_order_created(envelope: dict) -> None:
+    from apps.notifications.services import notify_user
+
+    p = envelope["payload"]
+    # Cash orders are confirmed in the same transaction, and that notification is pushed too.
+    notify_user(
+        p["customer_id"], "Buyurtma yaratildi", f"Buyurtmangiz {p['order_number']} qabul qilindi.", type_="order.created",
+        data={"order_id": p["order_id"], "order_number": p["order_number"]}, push=False,
+    )
+
+
 @handles("order.status_changed", consumer="notifications")
 def notify_order_status(envelope: dict) -> None:
     from apps.notifications.services import notify_user

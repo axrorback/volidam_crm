@@ -43,6 +43,7 @@ THIRD_PARTY_APPS = [
 LOCAL_APPS = [
     "apps.common",
     "apps.accounts",
+    "apps.telegram_accounts",
     "apps.authentication",
     "apps.customers",
     "apps.addresses",
@@ -54,6 +55,7 @@ LOCAL_APPS = [
     "apps.couriers",
     "apps.dispatch",
     "apps.delivery",
+    "apps.ratings",
     "apps.tracking",
     "apps.notifications",
     "apps.advertisements",
@@ -172,7 +174,10 @@ MAX_IMAGE_UPLOAD_BYTES = env.int("MAX_IMAGE_UPLOAD_BYTES", default=8 * 1024 * 10
 # REST framework
 # --------------------------------------------------------------------------
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": ["apps.authentication.authentication.SessionAwareJWTAuthentication"],
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "apps.telegram_accounts.authentication.BotUserAuthentication",
+        "apps.authentication.authentication.SessionAwareJWTAuthentication",
+    ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["apps.common.renderers.EnvelopeJSONRenderer"],
     "DEFAULT_PARSER_CLASSES": [
@@ -199,6 +204,8 @@ REST_FRAMEWORK = {
         "otp_request": env("THROTTLE_OTP_REQUEST", default="5/min"),
         "otp_verify": env("THROTTLE_OTP_VERIFY", default="10/min"),
         "admin_login": env("THROTTLE_ADMIN_LOGIN", default="10/min"),
+        "bot_otp": env("THROTTLE_BOT_OTP", default="6/min"),
+        "telegram_login": env("THROTTLE_TELEGRAM_LOGIN", default="120/min"),
         "location": env("THROTTLE_LOCATION", default="30/min"),
     },
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
@@ -283,10 +290,19 @@ CELERY_BEAT_SCHEDULE = {
 # --------------------------------------------------------------------------
 # Kafka (transactional outbox transport)
 # --------------------------------------------------------------------------
+# Domain events (outbox) go through Kafka only when enabled; otherwise the relay
+# runs the handlers in-process. The payment.click consumer does not depend on it.
 KAFKA_ENABLED = env.bool("KAFKA_ENABLED", default=False)
-KAFKA_BOOTSTRAP_SERVERS = env("KAFKA_BOOTSTRAP_SERVERS", default="localhost:9092")
+KAFKA_BOOTSTRAP_SERVERS = env("KAFKA_BOOTSTRAP_SERVERS", default="")
 KAFKA_CLIENT_ID = env("KAFKA_CLIENT_ID", default="volidam-backend")
+KAFKA_SECURITY_PROTOCOL = env("KAFKA_SECURITY_PROTOCOL", default="PLAINTEXT")
+KAFKA_SASL_MECHANISM = env("KAFKA_SASL_MECHANISM", default="")
+KAFKA_SASL_USERNAME = env("KAFKA_SASL_USERNAME", default="")
+KAFKA_SASL_PASSWORD = env("KAFKA_SASL_PASSWORD", default="")
+KAFKA_SSL_CA_LOCATION = env("KAFKA_SSL_CA_LOCATION", default="")
 KAFKA_TOPIC_PREFIX = env("KAFKA_TOPIC_PREFIX", default="volidam")
+KAFKA_PAYMENT_TOPIC = env("KAFKA_PAYMENT_TOPIC", default="payment.click")
+KAFKA_PAYMENT_GROUP = env("KAFKA_PAYMENT_GROUP", default="volidam.payment-consumer")
 OUTBOX_MAX_RETRIES = env.int("OUTBOX_MAX_RETRIES", default=10)
 OUTBOX_BATCH_SIZE = env.int("OUTBOX_BATCH_SIZE", default=100)
 
@@ -313,13 +329,25 @@ ESKIZ_BASE_URL = env("ESKIZ_BASE_URL", default="https://notify.eskiz.uz/api")
 # --------------------------------------------------------------------------
 # Click
 # --------------------------------------------------------------------------
-CLICK_SERVICE_ID = env("CLICK_SERVICE_ID", default="")
-CLICK_MERCHANT_ID = env("CLICK_MERCHANT_ID", default="")
-CLICK_MERCHANT_USER_ID = env("CLICK_MERCHANT_USER_ID", default="")
-CLICK_SECRET_KEY = env("CLICK_SECRET_KEY", default="")
-CLICK_PAY_URL = env("CLICK_PAY_URL", default="https://my.click.uz/services/pay")
-CLICK_MERCHANT_API_URL = env("CLICK_MERCHANT_API_URL", default="https://api.click.uz/v2/merchant")
-CLICK_RETURN_URL = env("CLICK_RETURN_URL", default="volidam://payment-return")
+# Volidam uses the owner's ready-made Click API through an adapter
+# (integrations/click_api). Results arrive only on the payment.click topic.
+CLICK_GATEWAY = env("CLICK_GATEWAY", default="integrations.click_api.gateways.UnconfiguredClickGateway")
+CLICK_RETURN_URL = env("CLICK_RETURN_URL", default="")
+# Fixed account identifier, if the contract asks for one. Empty = send the order UUID.
+CLICK_EXTERNAL_SERVICE_ID = env("CLICK_EXTERNAL_SERVICE_ID", default="")
+
+# --------------------------------------------------------------------------
+# Telegram
+# --------------------------------------------------------------------------
+CUSTOMER_BOT_TOKEN = env("CUSTOMER_BOT_TOKEN", default="")
+COURIER_BOT_TOKEN = env("COURIER_BOT_TOKEN", default="")
+# Shared secrets that the bot processes use to call this API.
+CUSTOMER_BOT_API_SECRET = env("CUSTOMER_BOT_API_SECRET", default="")
+COURIER_BOT_API_SECRET = env("COURIER_BOT_API_SECRET", default="")
+MINI_APP_URL = env("MINI_APP_URL", default="")
+TELEGRAM_API_BASE = env("TELEGRAM_API_BASE", default="https://api.telegram.org")
+TELEGRAM_BACKEND = env("TELEGRAM_BACKEND", default="apps.telegram_accounts.client.HttpTelegramClient")
+TELEGRAM_INIT_DATA_MAX_AGE_SECONDS = env.int("TELEGRAM_INIT_DATA_MAX_AGE_SECONDS", default=86400)
 
 # --------------------------------------------------------------------------
 # Firebase / push

@@ -6,17 +6,18 @@ from .models import DeliveryProof
 
 
 class CompleteDeliverySerializer(serializers.Serializer):
-    photo = serializers.ImageField()
+    photo = serializers.ImageField(required=False, allow_null=True)
     latitude = serializers.FloatField(min_value=-90, max_value=90)
     longitude = serializers.FloatField(min_value=-180, max_value=180)
     accuracy = serializers.FloatField(min_value=0, required=False, allow_null=True)
     captured_at = serializers.DateTimeField()
     note = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
-    capture_source = serializers.ChoiceField(choices=["camera", "gallery"], default="camera")
+    capture_source = serializers.ChoiceField(choices=["camera", "telegram", "gallery"], default="camera")
     device_info = serializers.JSONField(required=False, default=dict)
 
     def validate_photo(self, value):
-        validate_image_upload(value)
+        if value:
+            validate_image_upload(value)
         return value
 
 
@@ -37,7 +38,9 @@ class DeliveryProofSerializer(serializers.ModelSerializer):
             "distance_m", "result", "review_status", "reviewed_by", "reviewed_at", "review_comment", "courier_note", "photo_url",
         ]
 
-    def get_photo_url(self, obj) -> str:
+    def get_photo_url(self, obj) -> str | None:
+        if not obj.photo:
+            return None
         # Never a public URL: an authenticated endpoint streams the file and logs access.
         return f"/api/v1/admin/delivery-proofs/{obj.id}/photo/"
 

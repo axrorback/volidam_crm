@@ -14,7 +14,7 @@ import time
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.events.registry import consumers, dead_letter, handle_envelope
-from config.kafka import ALL_TOPICS, consumer_config, get_producer, topic
+from integrations.kafka.config import DOMAIN_TOPICS, KafkaConfig, domain_topic, get_producer
 
 logger = logging.getLogger(__name__)
 
@@ -32,8 +32,8 @@ class Command(BaseCommand):
         name = opts["consumer"]
         if name not in consumers():
             raise CommandError(f"Unknown consumer {name}")
-        consumer = Consumer(consumer_config(name))
-        consumer.subscribe([topic(t) for t in ALL_TOPICS if t != "dlq"])
+        consumer = Consumer(KafkaConfig.from_settings().consumer(domain_topic(name)))
+        consumer.subscribe([domain_topic(t) for t in DOMAIN_TOPICS])
         running = True
 
         def stop(*_):
@@ -65,7 +65,7 @@ class Command(BaseCommand):
                         logger.warning("Handler failed", extra={"event_id": envelope.get("event_id"), "attempt": attempt})
                         if attempt == opts["max_retries"]:
                             dead_letter(name, envelope, repr(exc))
-                            get_producer().produce(topic("dlq"), value=json.dumps({"consumer": name, "envelope": envelope, "error": repr(exc)}).encode())
+                            get_producer().produce(domain_topic("dlq"), value=json.dumps({"consumer": name, "envelope": envelope, "error": repr(exc)}).encode())
                             get_producer().flush(5)
                         else:
                             time.sleep(min(2 ** attempt, 30))

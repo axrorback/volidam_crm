@@ -8,7 +8,7 @@ from django.utils import timezone
 from apps.accounts.models import Role, User
 
 from .models import Broadcast, Notification
-from .services import deliver_push
+from .services import deliver_push, enqueue_telegram
 
 
 @shared_task(ignore_result=True, autoretry_for=(ConnectionError,), retry_backoff=True, max_retries=3)
@@ -56,9 +56,11 @@ def send_broadcast(broadcast_id: str) -> None:
     try:
         for i in range(0, len(ids), 500):
             chunk = ids[i : i + 500]
-            Notification.objects.bulk_create(
+            created = Notification.objects.bulk_create(
                 [Notification(user_id=u, type="broadcast", title=b.title, body=b.message, data=data, broadcast=b) for u in chunk]
             )
+            for n in created:
+                enqueue_telegram(n.id)
             attempts, ok, failed = deliver_push(chunk, b.title, b.message, data, broadcast=b, image_url=image_url)
             Broadcast.objects.filter(pk=b.pk).update(
                 attempt_count=F("attempt_count") + attempts, success_count=F("success_count") + ok, failure_count=F("failure_count") + failed

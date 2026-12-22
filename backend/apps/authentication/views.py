@@ -73,18 +73,7 @@ class OTPVerifyView(APIView):
         data = ser.validated_data
         phone, app = data["phone"], data["app"]
         services.verify_otp(phone, data["code"], app)
-        user = User.objects.filter(phone=phone).first()
-
-        if app == AppKind.COURIER:
-            profile = getattr(user, "courier_profile", None) if user else None
-            if not user or user.role != Role.COURIER or not user.is_active or not profile or not profile.is_authorized:
-                raise ServiceError("This phone number is not authorized for courier access.", "COURIER_NOT_AUTHORIZED", status_code=403)
-        elif user is not None:
-            if user.role != Role.CUSTOMER:
-                raise ServiceError("Use the application that matches your account.", "WRONG_APPLICATION", status_code=403)
-            if not user.is_active:
-                raise ServiceError("This account is suspended.", "ACCOUNT_SUSPENDED", status_code=403)
-
+        user = services.resolve_login_user(phone, app)
         if user is None:
             return Response({"status": "registration_required", "registration_token": services.create_registration_token(phone)})
 

@@ -136,8 +136,10 @@ def checkout(
         raise ServiceError("Please confirm the delivery address.", "ADDRESS_NOT_CONFIRMED")
     if payment_method not in PaymentMethod.values:
         raise ServiceError("Unsupported payment method.", "INVALID_PAYMENT_METHOD")
-    from apps.payments.services import create_payment_for_order
+    from apps.payments.services import click_available, create_payment_for_order
 
+    if payment_method == PaymentMethod.CLICK and not click_available():
+        raise ServiceError("Click payments are not configured.", "CLICK_NOT_CONFIGURED", status_code=503)
     with transaction.atomic():
         cart = Cart.objects.select_for_update().filter(user=user).first()
         if cart is None or not cart.items.exists():

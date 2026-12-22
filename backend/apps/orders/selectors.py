@@ -7,7 +7,7 @@ TIMELINE_STEPS = ["PENDING_PAYMENT", "CONFIRMED", "PREPARING", "READY_FOR_DISPAT
 
 
 def order_detail_qs():
-    return Order.objects.select_related("courier", "customer").prefetch_related("items", "history", "payments")
+    return Order.objects.select_related("courier", "customer", "rating").prefetch_related("items", "history", "payments")
 
 
 def tracking_payload(order: Order) -> dict:

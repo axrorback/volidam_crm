@@ -43,10 +43,23 @@ def _ws_payload(n: Notification) -> dict:
     return {"id": str(n.id), "type": n.type, "title": n.title, "body": n.body, "data": n.data, "created_at": n.created_at.isoformat()}
 
 
+def enqueue_telegram(notification_id) -> None:
+    def enqueue():
+        from apps.telegram_accounts.tasks import send_telegram_notification
+
+        try:
+            send_telegram_notification.delay(str(notification_id))
+        except Exception:
+            logger.warning("Telegram enqueue failed", extra={"notification_id": str(notification_id)}, exc_info=True)
+
+    transaction.on_commit(enqueue)
+
+
 def notify_user(user_id, title: str, body: str, *, type_: str, data: dict | None = None, push: bool = True) -> Notification:
-    """Persist an in-app notification, push it over WebSocket and FCM (async)."""
+    """Persist an in-app notification, then deliver it over WebSocket, Telegram and FCM (async)."""
     n = Notification.objects.create(user_id=user_id, type=type_, title=title, body=body, data=data or {})
     realtime.send_on_commit(realtime.user_group(user_id), "notification.new", _ws_payload(n))
+    enqueue_telegram(n.id)
     if push:
         def enqueue():
             from .tasks import send_push_for_notification

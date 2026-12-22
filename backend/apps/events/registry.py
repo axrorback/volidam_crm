@@ -45,8 +45,8 @@ def handle_envelope(consumer: str, envelope: dict) -> bool:
     return True
 
 
-def dead_letter(consumer: str, envelope: dict, error: str) -> None:
-    DeadLetterEvent.objects.create(
+def dead_letter(consumer: str, envelope: dict, error: str) -> DeadLetterEvent:
+    return DeadLetterEvent.objects.create(
         consumer=consumer, event_id=envelope.get("event_id"), event_type=envelope.get("event_type", ""),
         envelope=envelope, error=error[:5000],
     )

@@ -27,7 +27,7 @@ class ReviewStatus(models.TextChoices):
 class DeliveryProof(UUIDModel):
     order = models.ForeignKey("orders.Order", on_delete=models.CASCADE, related_name="delivery_proofs")
     courier = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="delivery_proofs")
-    photo = models.ImageField(upload_to="delivery-proofs/%Y/%m/", storage=_private_storage)
+    photo = models.ImageField(upload_to="delivery-proofs/%Y/%m/", storage=_private_storage, blank=True)
     captured_location = gis_models.PointField(geography=True, srid=4326)
     gps_accuracy = models.FloatField(null=True)
     captured_at = models.DateTimeField()
@@ -39,9 +39,9 @@ class DeliveryProof(UUIDModel):
     reviewed_at = models.DateTimeField(null=True, blank=True)
     review_comment = models.CharField(max_length=500, blank=True)
     courier_note = models.CharField(max_length=500, blank=True)
-    capture_source = models.CharField(max_length=16, default="camera")
+    capture_source = models.CharField(max_length=16, default="camera", help_text="camera or telegram")
     device_info = models.JSONField(default=dict, blank=True)
-    photo_sha256 = models.CharField(max_length=64, db_index=True)
+    photo_sha256 = models.CharField(max_length=64, db_index=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]

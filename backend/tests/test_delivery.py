@@ -9,7 +9,7 @@ from apps.events.models import OutboxEvent
 from apps.inventory.models import Stock
 from apps.orders.models import OrderStatus
 
-from .conftest import FAR, HOME, client_for, jpeg, place_order, run_outbox
+from .conftest import FAR, HOME, client_for, jpeg, pay_with_click, place_order, run_outbox
 
 pytestmark = pytest.mark.django_db
 
@@ -140,13 +140,9 @@ def test_other_courier_cannot_touch_order(on_the_way, admin_user):
     assert _complete(intruder, on_the_way, *HOME).status_code == 404
 
 
-def test_click_order_cannot_be_marked_paid_by_courier(customer, address, product, courier, api):
-    from .test_click import _complete as click_complete
-    from .test_click import _prepare
-
+def test_click_order_cannot_be_marked_paid_by_courier(customer, address, product, courier):
     order = place_order(customer, address, product, method="CLICK")
-    payment = order.payments.get()
-    click_complete(api, payment, _prepare(api, payment)["merchant_prepare_id"])
+    pay_with_click(order.payments.get())
     accept_offer(run_dispatch(order.id)[0].id, courier)
     c = client_for(courier)
     c.post(f"/api/v1/courier/orders/{order.id}/pickup/")
@@ -154,3 +150,15 @@ def test_click_order_cannot_be_marked_paid_by_courier(customer, address, product
     r = c.post(f"/api/v1/courier/orders/{order.id}/cash-collected/", {"amount": str(order.total_amount)}, format="json")
     assert r.json()["error"]["code"] == "NOT_CASH_ORDER"
     assert _complete(courier, order, *HOME).json()["data"]["order"]["status"] == "DELIVERED"
+
+
+def test_photo_is_optional_only_when_the_setting_allows_it(on_the_way, courier, sys_settings):
+    c = client_for(courier)
+    c.post(f"/api/v1/courier/orders/{on_the_way.id}/cash-collected/", {"amount": str(on_the_way.total_amount)}, format="json")
+    body = {"latitude": HOME[0], "longitude": HOME[1], "accuracy": 8, "captured_at": timezone.now().isoformat(), "capture_source": "telegram"}
+    url = f"/api/v1/courier/orders/{on_the_way.id}/complete/"
+    assert c.post(url, body, format="json").json()["error"]["code"] == "PHOTO_REQUIRED"
+    sys_settings.delivery_photo_required = False
+    sys_settings.save()
+    assert c.post(url, body, format="json").json()["data"]["order"]["status"] == "DELIVERED"
+    assert not DeliveryProof.objects.get().photo

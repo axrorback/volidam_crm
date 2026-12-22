@@ -33,6 +33,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-django>=4.14.0",
+    "pytest-xdist>=3.9.0",
     "ruff>=0.17.8",
 ]
 
@@ -41,6 +42,7 @@ DJANGO_SETTINGS_MODULE = "config.settings.test"
 python_files = ["test_*.py"]
 testpaths = ["tests"]
 addopts = "-q --reuse-db -p no:cacheprovider"
+markers = ["kafka: needs a real broker at KAFKA_TEST_BOOTSTRAP_SERVERS"]
 filterwarnings = ["ignore::DeprecationWarning", "ignore::UserWarning"]
 
 [tool.ruff]

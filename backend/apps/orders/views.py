@@ -8,6 +8,8 @@ from apps.cart.serializers import serialize_summary
 from apps.common.exceptions import NotFound
 from apps.common.idempotency import run_idempotent
 from apps.common.permissions import IsCustomer
+from apps.ratings.serializers import RateOrderSerializer, RatingSerializer
+from apps.ratings.services import rate_order
 
 from . import services
 from .models import Order, PaymentMethod
@@ -52,10 +54,10 @@ class CustomerOrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vie
             )
             data = OrderDetailSerializer(order_detail_qs().get(pk=order.pk), context={"request": request}).data
             if order.payment_method == PaymentMethod.CLICK:
-                from apps.payments.services import click_payment_link
+                from apps.payments.services import start_click_payment
 
                 try:
-                    data["click"] = click_payment_link(order, request.user)
+                    data["click"] = start_click_payment(order, request.user)
                 except Exception as exc:  # order exists; app can retry /payments/click/initialize/
                     data["click"] = {"error": getattr(exc, "code", "CLICK_UNAVAILABLE")}
             return Response(data, status=status.HTTP_201_CREATED)
@@ -70,6 +72,13 @@ class CustomerOrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vie
         self.get_object()
         services.cancel_order(pk, request.user, ser.validated_data["reason"])
         return Response(OrderDetailSerializer(order_detail_qs().get(pk=pk)).data)
+
+    @extend_schema(request=RateOrderSerializer, responses=RatingSerializer)
+    @action(detail=True, methods=["post"])
+    def rating(self, request, pk=None):
+        ser = RateOrderSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        return Response(RatingSerializer(rate_order(pk, request.user, **ser.validated_data)).data)
 
 
 class OrderTrackingViewSet(viewsets.ViewSet):

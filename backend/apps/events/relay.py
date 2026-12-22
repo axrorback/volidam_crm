@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 def _publish_kafka(events: list[OutboxEvent]) -> dict:
-    from config.kafka import get_producer
+    from integrations.kafka.config import get_producer
 
     producer = get_producer()
     errors: dict = {}

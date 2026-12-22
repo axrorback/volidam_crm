@@ -51,7 +51,22 @@ def publish_offer(offer_id) -> None:
     event = "offer.batch" if offer.is_batch else "offer.new"
     realtime.send_now(realtime.courier_group(offer.courier_id), event, payload)
     body = f"{payload['order_count']} ta yaqin buyurtma mavjud" if offer.is_batch else f"{payload['orders'][0]['address']}"
+    _enqueue_offer_task("send_courier_offer", offer.id)
     push_only(offer.courier_id, payload["title"], body, data={"type": event, "offer_id": str(offer.id)})
+
+
+def _enqueue_offer_task(name: str, offer_id) -> None:
+    """Mirror an offer in the courier bot. Dispatch keeps working if the broker is down."""
+    from apps.telegram_accounts import tasks
+
+    try:
+        getattr(tasks, name).delay(str(offer_id))
+    except Exception:
+        logger.warning("Telegram offer task enqueue failed", extra={"offer_id": str(offer_id)}, exc_info=True)
+
+
+def _close_offer_message(offer_id) -> None:
+    transaction.on_commit(lambda: _enqueue_offer_task("close_offer_message", offer_id))
 
 
 def _pending_offers_locked(order_ids, exclude_id=None) -> list[DispatchOffer]:
@@ -68,6 +83,7 @@ def _withdraw(offers, reason_event: str = "offer.withdrawn") -> None:
         off.responded_at = timezone.now()
         off.save(update_fields=["status", "responded_at", "updated_at"])
         realtime.send_on_commit(realtime.courier_group(off.courier_id), reason_event, {"offer_id": str(off.id)})
+        _close_offer_message(off.id)
 
 
 def accept_offer(offer_id, courier: User) -> list[Order]:
@@ -230,6 +246,7 @@ def courier_went_offline(user: User) -> None:
     for off in pending:
         off.status = DispatchOffer.Status.EXPIRED
         off.save(update_fields=["status", "updated_at"])
+        _close_offer_message(off.id)
         for link in off.offer_orders.all():
             if off.kind == DispatchOffer.Kind.ASSIGNMENT:
                 _unassign_if_assigned(link.order_id, user, "Courier went offline")
@@ -253,6 +270,7 @@ def expire_offers() -> int:
             offer.status = DispatchOffer.Status.EXPIRED
             offer.save(update_fields=["status", "updated_at"])
             realtime.send_on_commit(realtime.courier_group(offer.courier_id), "offer.expired", {"offer_id": str(offer.id)})
+            _close_offer_message(offer.id)
             for link in offer.offer_orders.all():
                 if offer.kind == DispatchOffer.Kind.ASSIGNMENT:
                     _unassign_if_assigned(link.order_id, offer.courier, "Courier did not accept in time")
