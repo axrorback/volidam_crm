@@ -1,0 +1,22 @@
+[project]
+name = "volidam-bots"
+version = "0.1.0"
+description = "Volidam customer and courier Telegram bots"
+requires-python = ">=3.14"
+dependencies = ["aiogram>=3.34.0,<4", "httpx>=0.29.0", "redis>=8.2.1"]
+
+[dependency-groups]
+dev = ["pytest>=9.2.0", "pytest-asyncio>=1.5.0", "ruff>=0.17.8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-q -p no:cacheprovider"
+
+[tool.ruff]
+line-length = 140
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]

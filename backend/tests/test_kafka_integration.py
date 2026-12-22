@@ -23,7 +23,8 @@ def test_offsets_survive_a_restart(customer, address, product, sys_settings):
 
     payment = place_order(customer, address, product, method="CLICK").payments.get()
     topic, config = f"test.payment.click.{uuid.uuid4().hex}", KafkaConfig(BOOTSTRAP)
-    for f in AdminClient(config.common()).create_topics([NewTopic(topic, 1, 1)]).values():
+    admin = AdminClient(config.common())  # must outlive its futures
+    for f in admin.create_topics([NewTopic(topic, 1, 1)]).values():
         f.result(20)
     producer = Producer(config.producer())
     for body in (b"poison", json.dumps(paid_event(payment)).encode(), json.dumps(paid_event(payment)).encode()):
