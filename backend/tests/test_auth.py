@@ -1,9 +1,11 @@
 import pytest
+import requests
+from django.core.cache import cache
 
 from apps.accounts.models import Role, User
 from apps.authentication.models import OTPChallenge, UserSession
 from apps.authentication.services import OTP_SMS_TEXT
-from apps.authentication.sms import InMemorySMSProvider
+from apps.authentication.sms import EskizSMSProvider, InMemorySMSProvider
 
 from .conftest import client_for
 
@@ -170,3 +172,29 @@ def test_error_envelope_format(api):
     r = api.get("/api/v1/auth/me/")
     body = r.json()
     assert body["success"] is False and body["error"]["code"] == "NOT_AUTHENTICATED"
+
+
+# --- Eskiz ----------------------------------------------------------------------
+
+class FakeEskiz:
+    def __init__(self, status, body):
+        self.status_code, self.body = status, body
+
+    def json(self):
+        return self.body
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise requests.HTTPError(response=self)
+
+
+@pytest.mark.parametrize(("login", "send", "ok", "error"), [
+    ((200, {"data": {"token": "t"}}), (200, {"id": "abc", "status": "waiting"}), True, ""),
+    ((401, {}), None, False, "login: HTTP 401"),
+    ((200, {"data": {"token": "t"}}), (400, {"message": "Matn 690431 tasdiqlanmagan"}), False, "HTTP 400 Matn ****** tasdiqlanmagan"),
+])
+def test_eskiz_explains_failures_without_the_code(monkeypatch, login, send, ok, error):
+    cache.clear()
+    monkeypatch.setattr("apps.authentication.sms.requests.post", lambda url, **kw: FakeEskiz(*(login if url.endswith("/auth/login") else send)))
+    result = EskizSMSProvider().send("+998901234567", "text")
+    assert (result.ok, result.error) == (ok, error)

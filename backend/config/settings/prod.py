@@ -1,7 +1,10 @@
 from .base import *  # noqa: F401,F403
-from .base import CLICK_GATEWAY, SECRET_KEY, env
+from .base import ALLOWED_HOSTS, CLICK_GATEWAY, SECRET_KEY, env
 
 DEBUG = False
+# The container health check calls 127.0.0.1 and the bots call "backend". Without a
+# healthy backend Compose never starts the bots, so this must not depend on .env.
+ALLOWED_HOSTS = [*ALLOWED_HOSTS, "127.0.0.1", "backend"]
 if SECRET_KEY.startswith("insecure"):
     raise RuntimeError("DJANGO_SECRET_KEY must be set in production")
 if "Stub" in CLICK_GATEWAY:

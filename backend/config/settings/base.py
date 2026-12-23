@@ -266,7 +266,9 @@ CACHES = {
 CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",
-        "CONFIG": {"hosts": [REDIS_URL], "capacity": 1500, "expiry": 30},
+        # An idle WebSocket waits 5 seconds per read. redis-py's own default timeout is
+        # also 5 seconds and would close the socket first, so allow longer.
+        "CONFIG": {"hosts": [{"address": REDIS_URL, "socket_timeout": 20}], "capacity": 1500, "expiry": 30},
     }
 }
 

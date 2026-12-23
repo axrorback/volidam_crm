@@ -61,12 +61,16 @@ def _is_phone_allowed_for_app(phone: str, app: str) -> bool:
     return bool(profile and profile.is_authorized)
 
 
-def request_otp(phone: str, app: str, ip: str | None = None) -> dict:
+def request_otp(phone: str, app: str, ip: str | None = None, *, owner_known: bool = False) -> dict:
     """Create an OTP challenge and send the SMS.
 
-    The response never reveals whether the phone belongs to a user or an
-    authorized courier (anti-enumeration).
+    By default the response never reveals whether the phone belongs to a user or
+    an authorized courier (anti-enumeration). With ``owner_known`` the caller has
+    proof that the phone is the requester's own, as a contact shared in Telegram
+    is, so a refusal or a failed SMS is reported instead of "code sent".
     """
+    if owner_known:
+        resolve_login_user(phone, app)
     now = timezone.now()
     last = OTPChallenge.objects.filter(phone=phone, app=app).order_by("-created_at").first()
     if last and (now - last.created_at).total_seconds() < settings.OTP_RESEND_COOLDOWN_SECONDS:
@@ -104,6 +108,9 @@ def request_otp(phone: str, app: str, ip: str | None = None) -> dict:
         log.save(update_fields=["status", "provider_message_id", "error", "updated_at"])
         if not result.ok:
             logger.warning("OTP SMS delivery failed", extra={"provider": provider.name, "error": result.error})
+            if owner_known:
+                challenge.delete()  # the code never left, so the resend cooldown must not apply
+                raise ServiceError("The SMS could not be sent. Try again later.", "SMS_NOT_SENT", status_code=503)
     return {
         "challenge_id": str(challenge.id),
         "expires_in": settings.OTP_TTL_SECONDS,

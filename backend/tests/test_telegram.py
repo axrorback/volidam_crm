@@ -7,7 +7,8 @@ from django.db import transaction
 from rest_framework.test import APIClient
 
 from apps.accounts.models import User
-from apps.authentication.sms import InMemorySMSProvider
+from apps.authentication.models import SMSLog
+from apps.authentication.sms import InMemorySMSProvider, SMSResult
 from apps.couriers.services import set_authorization
 from apps.dispatch.engine import run_dispatch
 from apps.dispatch.services import accept_offer, expire_offers
@@ -68,6 +69,21 @@ def test_wrong_code_does_not_link(customer):
     assert not TelegramAccount.objects.exists()
 
 
+def test_staff_number_is_told_why_no_code_comes(admin_user):
+    response = bot().post("/api/v1/bot/otp/request/", {"phone": admin_user.phone})
+    assert response.status_code == 403 and response.json()["error"]["code"] == "WRONG_APPLICATION"
+    assert not InMemorySMSProvider.outbox
+
+
+def test_failed_sms_is_reported_and_can_be_retried_at_once(monkeypatch):
+    phone = {"phone": "+998901234567"}
+    with monkeypatch.context() as m:
+        m.setattr(InMemorySMSProvider, "send", lambda self, *a: SMSResult(ok=False, error="HTTP 400"))
+        assert bot().post("/api/v1/bot/otp/request/", phone).json()["error"]["code"] == "SMS_NOT_SENT"
+    assert SMSLog.objects.get().status == SMSLog.Status.FAILED
+    assert bot().post("/api/v1/bot/otp/request/", phone).status_code == 200
+
+
 def test_newest_verified_telegram_account_replaces_the_old_one(customer):
     link(customer, "customer", 1)
     link(customer, "customer", 2)
@@ -76,8 +92,8 @@ def test_newest_verified_telegram_account_replaces_the_old_one(customer):
 
 def test_courier_bot_accepts_only_couriers_added_by_an_admin(customer, courier, admin_user):
     c = bot("courier", 700)
-    c.post("/api/v1/bot/otp/request/", {"phone": customer.phone})
-    assert not InMemorySMSProvider.outbox  # no SMS, and the answer does not reveal why
+    refused = c.post("/api/v1/bot/otp/request/", {"phone": customer.phone})
+    assert refused.json()["error"]["code"] == "COURIER_NOT_AUTHORIZED" and not InMemorySMSProvider.outbox
     assert c.post("/api/v1/bot/otp/verify/", {"phone": customer.phone, "code": "123456"}).status_code == 400
     assert c.post("/api/v1/bot/register/", {"registration_token": "x", "full_name": "Hacker"}).json()["error"]["code"] == "COURIER_NOT_AUTHORIZED"
     assert login(c, courier.phone).json()["data"]["status"] == "linked"

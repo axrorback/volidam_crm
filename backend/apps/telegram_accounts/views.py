@@ -62,7 +62,8 @@ class BotOTPRequestView(BotView):
     def post(self, request):
         ser = BotOTPRequestSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
-        return Response(auth.request_otp(ser.validated_data["phone"], request.bot_kind))
+        # The bots send only the contact that Telegram confirms as the writer's own number.
+        return Response(auth.request_otp(ser.validated_data["phone"], request.bot_kind, owner_known=True))
 
 
 @extend_schema(tags=["telegram"], request=BotOTPVerifySerializer, responses=None)

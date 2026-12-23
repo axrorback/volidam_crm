@@ -40,11 +40,11 @@ def _defaults(backend):
 
 
 async def test_unknown_phone_gets_no_registration(courier, backend):
-    backend.routes |= {("GET", "/bot/session/"): {"linked": False}, ("POST", "/bot/otp/request/"): {}, ("POST", "/bot/otp/verify/"): (400, "INVALID_OTP")}
+    backend.routes |= {("GET", "/bot/session/"): {"linked": False}, ("POST", "/bot/otp/request/"): (403, "COURIER_NOT_AUTHORIZED")}
     await courier.say("/start")
     calls = await courier.send(contact={"phone_number": "+998901234567", "first_name": "A", "user_id": 501})
-    assert "administratorga murojaat qiling" in texts(calls)
-    assert "Kod noto'g'ri" in texts(await courier.say("123456"))
+    assert "ruxsat berilmagan" in texts(calls) and "kod yubordik" not in texts(calls)
+    assert "pastdagi tugmani" in texts(await courier.say("123456"))
     assert not backend.called("POST", "/bot/register/")
 
 
