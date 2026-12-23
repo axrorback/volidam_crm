@@ -11,6 +11,7 @@ async def main(config: BotConfig) -> None:
     api = VolidamApi(config.api_url, config.api_secret)
     bot = build_bot(config.token)
     dp = build_dispatcher(api, RedisStorage.from_url(config.redis_url, state_ttl=86400, data_ttl=86400), *customer_routers(config.mini_app_url))
+    await bot.delete_webhook()  # polling gets nothing while an old webhook is set
     await bot.set_my_commands([
         BotCommand(command="start", description="Bosh sahifa"), BotCommand(command="orders", description="Buyurtmalarim"),
         BotCommand(command="profile", description="Profilim"), BotCommand(command="help", description="Yordam"),

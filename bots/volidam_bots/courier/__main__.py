@@ -16,6 +16,7 @@ async def main(config: BotConfig) -> None:
     storage = RedisStorage.from_url(config.redis_url, state_ttl=86400, data_ttl=86400)
     live = LiveLocations(api, storage.redis)
     dp = build_dispatcher(api, storage, *courier_routers(), live=live)
+    await bot.delete_webhook()  # polling gets nothing while an old webhook is set
     await bot.set_my_commands([
         BotCommand(command="start", description="Bosh sahifa"), BotCommand(command="orders", description="Faol buyurtmalar"),
         BotCommand(command="help", description="Yordam"),
