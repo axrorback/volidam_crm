@@ -29,6 +29,8 @@ MESSAGES = {
     "INVALID_STATUS_TRANSITION": "ℹ️ Buyurtma holati allaqachon o'zgargan. Ro'yxatni yangilang.",
     "INVALID_ORDER_STATE": "ℹ️ Buyurtma holati bu amalga mos emas. Ro'yxatni yangilang.",
     "CASH_NOT_CONFIRMED": "💵 Avval naqd pul olinganini tasdiqlang.",
+    "LOCATION_REQUIRED": "📍 Joylashuv ham kerak. «Yetkazdim» tugmasini qayta bosing.",
+    "PHOTO_REQUIRED": "📷 Yetkazilgan suvning rasmi kerak.",
     "PAYMENT_NOT_CONFIRMED": "💳 To'lov hali tasdiqlanmagan.",
     "REVIEW_PENDING": "🕵️ Bu yetkazish administrator tekshiruvida.",
     "DUPLICATE_PHOTO": "📷 Bu rasm avval ishlatilgan. Yangi rasm oling.",

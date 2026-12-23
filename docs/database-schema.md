@@ -41,6 +41,7 @@ Regenerate after model changes: `cd backend && PYTHONPATH=. uv run python tools/
 | `delivery_critical_requires_review` | BooleanField |  |
 | `delivery_poor_accuracy_m` | PositiveIntegerField |  |
 | `delivery_photo_required` | BooleanField |  |
+| `delivery_location_required` | BooleanField |  |
 | `delivery_photo_max_age_seconds` | PositiveIntegerField |  |
 | `location_min_interval_seconds` | PositiveIntegerField |  |
 | `location_persist_interval_seconds` | PositiveIntegerField |  |
@@ -472,6 +473,22 @@ Constraints: `one_active_payment_per_order`
 | `data` | JSONField |  |
 | `created_at` | DateTimeField |  |
 
+### BalanceEntry (`payments_balanceentry`)
+
+| Field | Type | Notes |
+|---|---|---|
+| `created_at` | DateTimeField | indexed |
+| `updated_at` | DateTimeField |  |
+| `id` | UUIDField | PK |
+| `customer` | ForeignKey | → User; indexed |
+| `order` | ForeignKey | → Order; nullable; indexed |
+| `kind` | CharField | choices: ORDER, REFUND, MANUAL |
+| `amount` | DecimalField |  |
+| `actor` | ForeignKey | → User; nullable; indexed |
+| `comment` | CharField |  |
+
+Constraints: `one_balance_entry_per_order_and_kind`
+
 ## couriers
 
 
@@ -583,12 +600,12 @@ Constraints: `uniq_offer_order`
 | `order` | ForeignKey | → Order; indexed |
 | `courier` | ForeignKey | → User; indexed |
 | `photo` | FileField |  |
-| `captured_location` | PointField |  |
+| `captured_location` | PointField | nullable |
 | `gps_accuracy` | FloatField | nullable |
 | `captured_at` | DateTimeField |  |
 | `server_received_at` | DateTimeField |  |
-| `distance_m` | FloatField |  |
-| `result` | CharField | indexed; choices: VERIFIED, WARNING, CRITICAL, LOW_ACCURACY |
+| `distance_m` | FloatField | nullable |
+| `result` | CharField | indexed; choices: VERIFIED, WARNING, CRITICAL, NOT_CHECKED, LOW_ACCURACY |
 | `review_status` | CharField | indexed; choices: NOT_REQUIRED, PENDING, APPROVED, REJECTED |
 | `reviewed_by` | ForeignKey | → User; nullable; indexed |
 | `reviewed_at` | DateTimeField | nullable |

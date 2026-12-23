@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { Balance, BalanceHistory, CourierNotes } from '../components/Balance'
 import { Badge, Button, Card, ErrorBox, PageHeader, Pagination, Spinner, StatCard, StatusBadge, Table } from '../components/ui'
 import { api, errorMessage } from '../lib/api'
 import { isAdmin, useAuth } from '../lib/auth'
@@ -32,12 +33,15 @@ export default function CustomerDetailPage() {
           : <Button onClick={() => toggle.mutate(false)}>Faollashtirish</Button>)}
       />
       {error && <div className="text-sm text-red-600">{error}</div>}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-5">
         <StatCard label="Telefon" value={<a className="text-sky-700" href={`tel:${c.phone}`}>{c.phone}</a>} />
         <StatCard label="Buyurtmalar" value={c.order_count} />
         <StatCard label="Jami xarid" value={formatMoney(c.total_spent)} />
+        <StatCard label="Hisob" value={<Balance value={c.balance} />} />
         <StatCard label="Holat" value={c.is_active ? <Badge tone="green">Faol</Badge> : <Badge tone="red">Bloklangan</Badge>} hint={`Ro'yxatdan: ${formatDateTime(c.date_joined)}`} />
       </div>
+      <BalanceHistory customerId={c.id} canEdit={admin} />
+      <Card title="Kuryer izohlari"><CourierNotes notes={c.courier_notes} /></Card>
       <Card title="Manzillar">
         <ul className="divide-y text-sm">
           {c.addresses.map((a) => (

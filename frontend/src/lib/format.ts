@@ -1,10 +1,9 @@
 const MONTHS = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek']
 const TASHKENT_OFFSET_MS = 5 * 60 * 60 * 1000
 
-export function money(value: string | number): string {
-  const digits = String(Math.round(Number(value)))
-  return `${digits.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')}\u00a0so'm`
-}
+export const groupDigits = (digits: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')
+
+export const money = (value: string | number) => `${groupDigits(String(Math.round(Number(value))))}\u00a0so'm`
 
 export const litres = (value: string | number) => `${Number(value)}\u00a0L`
 

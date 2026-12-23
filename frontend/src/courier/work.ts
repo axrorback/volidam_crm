@@ -33,6 +33,10 @@ export const FAIL_REASONS = [
 export const cashDue = (order: Pick<CourierOrder, 'payment_method' | 'payment_status'>) =>
   order.payment_method === 'CASH' && order.payment_status !== 'PAID'
 
+/** The customer's balance once this much cash is taken: below zero is a debt. */
+export const balanceAfter = (order: Pick<CourierOrder, 'settlement' | 'total_amount'>, cash: string | number) =>
+  Number(order.settlement.balance ?? 0) + Number(cash) - Number(order.total_amount)
+
 /** Where to drive now: first the warehouse, then the customer. */
 export function target(order: CourierOrder) {
   const toWarehouse = (order.status === 'ACCEPTED' || order.status === 'ASSIGNED') && order.warehouse?.requires_pickup

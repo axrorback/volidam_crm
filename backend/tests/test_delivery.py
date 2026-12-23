@@ -15,6 +15,13 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
+def strict_proof(sys_settings):
+    """Photo and GPS checks are off by default; an administrator can switch them on."""
+    sys_settings.delivery_photo_required = sys_settings.delivery_location_required = True
+    sys_settings.save()
+
+
+@pytest.fixture
 def on_the_way(customer, address, product, courier):
     order = place_order(customer, address, product, qty=2)
     accept_offer(run_dispatch(order.id)[0].id, courier)
@@ -46,16 +53,18 @@ def test_cash_must_be_collected_first(on_the_way, courier):
     assert r.json()["error"]["code"] == "CASH_NOT_CONFIRMED"
 
 
-def test_cash_amount_must_match(on_the_way, courier):
+def test_cash_can_be_corrected_until_delivery(on_the_way, courier):
     c = client_for(courier)
-    r = c.post(f"/api/v1/courier/orders/{on_the_way.id}/cash-collected/", {"amount": "1000"}, format="json")
-    assert r.json()["error"]["code"] == "AMOUNT_MISMATCH"
-    r = c.post(f"/api/v1/courier/orders/{on_the_way.id}/cash-collected/", {"amount": str(on_the_way.total_amount)}, format="json")
-    assert r.json()["data"]["payment_status"] == "PAID"
-    on_the_way.payments.get().events.get(event="cash.collected")
+    url = f"/api/v1/courier/orders/{on_the_way.id}/cash-collected/"
+    assert c.post(url, {"amount": "1000"}, format="json").json()["data"]["payment_status"] == "PAID"
+    data = c.post(url, {"amount": str(on_the_way.total_amount)}, format="json").json()["data"]
+    assert data["settlement"]["collected"] == str(on_the_way.total_amount)
+    c.post(url, {"amount": str(on_the_way.total_amount)}, format="json")
+    events = on_the_way.payments.get().events
+    assert events.filter(event="cash.collected").count() == events.filter(event="cash.corrected").count() == 1
 
 
-def test_successful_delivery_with_proof(on_the_way, courier):
+def test_successful_delivery_with_proof(on_the_way, courier, strict_proof):
     client_for(courier).post(f"/api/v1/courier/orders/{on_the_way.id}/cash-collected/", {"amount": str(on_the_way.total_amount)}, format="json")
     r = _complete(courier, on_the_way, HOME[0] + 0.0003, HOME[1])
     assert r.status_code == 201, r.content
@@ -72,14 +81,14 @@ def test_gallery_images_rejected(on_the_way, courier):
     assert _complete(courier, on_the_way, *HOME, source="gallery").json()["error"]["code"] == "CAMERA_REQUIRED"
 
 
-def test_poor_accuracy_does_not_auto_reject(on_the_way, courier):
+def test_poor_accuracy_does_not_auto_reject(on_the_way, courier, strict_proof):
     client_for(courier).post(f"/api/v1/courier/orders/{on_the_way.id}/cash-collected/", {"amount": str(on_the_way.total_amount)}, format="json")
     # 250 m away but accuracy radius 200 m -> effective 50 m -> verified
     r = _complete(courier, on_the_way, HOME[0] + 0.00225, HOME[1], accuracy=200)
     assert r.json()["data"]["order"]["status"] == "DELIVERED"
 
 
-def test_gps_discrepancy_requires_review(on_the_way, courier, admin_user, django_capture_on_commit_callbacks):
+def test_gps_discrepancy_requires_review(on_the_way, courier, strict_proof, admin_user, django_capture_on_commit_callbacks):
     from apps.notifications.models import Notification
 
     client_for(courier).post(f"/api/v1/courier/orders/{on_the_way.id}/cash-collected/", {"amount": str(on_the_way.total_amount)}, format="json")
@@ -107,7 +116,7 @@ def test_gps_discrepancy_requires_review(on_the_way, courier, admin_user, django
     assert on_the_way.status == OrderStatus.DELIVERED
 
 
-def test_rejected_review_allows_new_proof(on_the_way, courier, admin_user):
+def test_rejected_review_allows_new_proof(on_the_way, courier, strict_proof, admin_user):
     client_for(courier).post(f"/api/v1/courier/orders/{on_the_way.id}/cash-collected/", {"amount": str(on_the_way.total_amount)}, format="json")
     _complete(courier, on_the_way, *FAR)
     proof = DeliveryProof.objects.get()
@@ -116,7 +125,7 @@ def test_rejected_review_allows_new_proof(on_the_way, courier, admin_user):
     assert r.json()["data"]["order"]["status"] == "DELIVERED"
 
 
-def test_duplicate_photo_rejected(on_the_way, courier, admin_user):
+def test_duplicate_photo_rejected(on_the_way, courier, strict_proof, admin_user):
     client_for(courier).post(f"/api/v1/courier/orders/{on_the_way.id}/cash-collected/", {"amount": str(on_the_way.total_amount)}, format="json")
     _complete(courier, on_the_way, *FAR)
     client_for(admin_user).post(f"/api/v1/admin/delivery-proofs/{DeliveryProof.objects.get().id}/review/", {"approve": False}, format="json")
@@ -152,13 +161,20 @@ def test_click_order_cannot_be_marked_paid_by_courier(customer, address, product
     assert _complete(courier, order, *HOME).json()["data"]["order"]["status"] == "DELIVERED"
 
 
-def test_photo_is_optional_only_when_the_setting_allows_it(on_the_way, courier, sys_settings):
+def test_photo_and_location_are_asked_for_only_when_the_settings_say_so(on_the_way, courier, strict_proof, sys_settings):
     c = client_for(courier)
-    c.post(f"/api/v1/courier/orders/{on_the_way.id}/cash-collected/", {"amount": str(on_the_way.total_amount)}, format="json")
-    body = {"latitude": HOME[0], "longitude": HOME[1], "accuracy": 8, "captured_at": timezone.now().isoformat(), "capture_source": "telegram"}
     url = f"/api/v1/courier/orders/{on_the_way.id}/complete/"
+    body = {"cash_amount": str(on_the_way.total_amount)}
     assert c.post(url, body, format="json").json()["error"]["code"] == "PHOTO_REQUIRED"
     sys_settings.delivery_photo_required = False
     sys_settings.save()
-    assert c.post(url, body, format="json").json()["data"]["order"]["status"] == "DELIVERED"
-    assert not DeliveryProof.objects.get().photo
+    assert c.post(url, body, format="json").json()["error"]["code"] == "LOCATION_REQUIRED"
+    on_the_way.refresh_from_db()
+    assert on_the_way.payment_status == "UNPAID"  # a refused delivery takes no cash either
+    sys_settings.delivery_location_required = False
+    sys_settings.save()
+    # A position far away is ignored while the check is off.
+    data = c.post(url, body | {"latitude": FAR[0], "longitude": FAR[1]}, format="json").json()["data"]
+    assert data["order"]["status"] == "DELIVERED" and data["verification"] == {"result": "NOT_CHECKED", "distance_m": None, "review_status": "NOT_REQUIRED"}
+    proof = DeliveryProof.objects.get()
+    assert not proof.photo and proof.captured_location is None

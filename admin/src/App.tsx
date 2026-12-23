@@ -9,6 +9,7 @@ import type { User } from './types'
 
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'))
 const AuditPage = lazy(() => import('./pages/AuditPage'))
+const CashPage = lazy(() => import('./pages/CashPage'))
 const CourierDetailPage = lazy(() => import('./pages/CourierDetailPage'))
 const CouriersPage = lazy(() => import('./pages/CouriersPage'))
 const CustomerDetailPage = lazy(() => import('./pages/CustomerDetailPage'))
@@ -78,6 +79,7 @@ export default function App() {
         <Route path="products" element={admin(<ProductsPage />)} />
         <Route path="inventory" element={admin(<InventoryPage />)} />
         <Route path="payments" element={admin(<PaymentsPage />)} />
+        <Route path="cash" element={admin(<CashPage />)} />
         <Route path="delivery-proofs" element={admin(<DeliveryProofsPage />)} />
         <Route path="ratings" element={admin(<RatingsPage />)} />
         <Route path="marketing" element={admin(<MarketingPage />)} />

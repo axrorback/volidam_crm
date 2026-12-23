@@ -15,7 +15,7 @@ from aiogram.types import (
 )
 
 from ..core.api import UserApi
-from ..core.format import STATUS, h, money
+from ..core.format import STATUS, balance_text, h, money
 from ..core.onboarding import OnboardingTexts, onboarding_router, pretty_phone
 from ..core.runtime import replace
 
@@ -73,9 +73,11 @@ def customer_routers(mini_app_url: str) -> list[Router]:
     async def profile(message: Message, state: FSMContext, api: UserApi) -> None:
         await state.clear()
         me = await api.get("/customers/me/")
+        balance = balance_text(me["balance"])
         await message.answer(
             f"👤 <b>{h(me['full_name'])}</b>\n📱 {pretty_phone(me['phone'])}\n\n"
-            f"Yetkazilgan buyurtmalar: <b>{me['completed_orders']}</b>\nSaqlangan manzillar: <b>{len(me['addresses'])}</b>",
+            f"Yetkazilgan buyurtmalar: <b>{me['completed_orders']}</b>\nSaqlangan manzillar: <b>{len(me['addresses'])}</b>"
+            + (f"\n\n💵 {balance}\nKeyingi naqd buyurtmada hisobga olinadi." if balance else ""),
         )
 
     @router.message(F.text == HELP)

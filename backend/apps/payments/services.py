@@ -14,6 +14,7 @@ from apps.events.outbox import emit_event
 from apps.orders.models import Order, OrderStatus, PaymentMethod, PaymentStatus
 from integrations.click_api import GatewayError, GatewayNotConfigured, PaymentRequest, get_gateway
 
+from .balance import forgive_refunded_debt
 from .models import Payment, PaymentEvent
 
 logger = logging.getLogger(__name__)
@@ -118,6 +119,9 @@ def _create_click_payment(payment: Payment, order: Order) -> None:
 # ---------------------------------------------------------------------------
 
 def confirm_cash_collection(order_id, courier, amount: Decimal) -> Payment:
+    """Record the cash the courier really took. It may be less or more than the order total:
+    the difference goes to the customer's balance on delivery, and until then it can be corrected."""
+    amount = Decimal(amount).quantize(Decimal("0.01"))
     with transaction.atomic():
         order = Order.objects.select_for_update().filter(pk=order_id, courier=courier).first()
         if order is None:
@@ -128,18 +132,17 @@ def confirm_cash_collection(order_id, courier, amount: Decimal) -> Payment:
             raise Conflict("Cash can be confirmed only during delivery.", "INVALID_ORDER_STATE")
         payment = Payment.objects.select_for_update().get(order=order, is_active=True)
         if payment.status == PaymentStatus.PAID:
-            return payment  # idempotent
-        if Decimal(amount).quantize(Decimal("0.01")) != payment.amount:
-            raise ServiceError(
-                "Collected amount does not match the order total.", "AMOUNT_MISMATCH",
-                details={"expected": str(payment.amount), "received": str(amount)},
-            )
+            if payment.collected_amount != amount:
+                previous, payment.collected_amount = payment.collected_amount, amount
+                set_payment_status(payment, PaymentStatus.PAID, "cash.corrected", actor=courier,
+                                   data={"amount": str(amount), "previous": str(previous)}, fields=["collected_amount"])
+            return payment
         payment.collected_by = courier
-        payment.collected_amount = payment.amount
+        payment.collected_amount = amount
         payment.paid_at = timezone.now()
         set_payment_status(payment, PaymentStatus.PAID, "cash.collected", actor=courier,
                     data={"amount": str(amount)}, fields=["collected_by", "collected_amount", "paid_at"])
-        emit_event("payment.succeeded", aggregate_type="payment", aggregate_id=payment.id, payload=payment_payload(payment, collected_by=str(courier.pk)))
+        emit_event("payment.succeeded", aggregate_type="payment", aggregate_id=payment.id, payload=payment_payload(payment, collected_by=str(courier.pk), collected_amount=str(amount)))
         realtime.send_on_commit(realtime.ADMIN_LIVE_GROUP, "payment.succeeded", payment_payload(payment))
     return payment
 
@@ -163,6 +166,15 @@ def handle_order_cancellation(order: Order, actor=None) -> None:
         set_payment_status(payment, PaymentStatus.CANCELLED, "cancelled", actor=actor)
 
 
+def _refundable(payment: Payment) -> Decimal:
+    """Cash is returned as it was taken. What was paid above a delivered order stays on the customer's balance."""
+    if payment.collected_amount is None:
+        return payment.amount
+    if payment.order.status == OrderStatus.DELIVERED:
+        return min(payment.collected_amount, payment.amount)
+    return payment.collected_amount
+
+
 def request_refund(payment_id, actor, reason: str = "", manual: bool = False) -> Payment:
     with transaction.atomic():
         payment = Payment.objects.select_for_update().select_related("order").filter(pk=payment_id).first()
@@ -172,9 +184,10 @@ def request_refund(payment_id, actor, reason: str = "", manual: bool = False) ->
             raise Conflict("Only paid payments can be refunded.", "NOT_REFUNDABLE")
         if payment.method == PaymentMethod.CASH or manual:
             payment.refunded_at = timezone.now()
-            payment.refund_amount = payment.amount
+            payment.refund_amount = _refundable(payment)
             set_payment_status(payment, PaymentStatus.REFUNDED, "refund.manual", actor=actor, data={"reason": reason},
                         fields=["refunded_at", "refund_amount"])
+            forgive_refunded_debt(payment, actor)
             emit_event("payment.refunded", aggregate_type="payment", aggregate_id=payment.id, payload=payment_payload(payment, manual=True))
             return payment
         if payment.status == PaymentStatus.PAID:

@@ -3,12 +3,13 @@ import { useMemo, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 
 import { ApiError } from '../api/client'
-import { useAddresses, useCart, useCheckout, useConfig } from '../api/queries'
+import { useAddresses, useCart, useCheckout, useConfig, useMe } from '../api/queries'
 import type { PaymentMethod } from '../api/types'
 import { AddressText } from '../components/AddressCard'
 import { LinkButton } from '../components/LinkButton'
 import { useToast, useToastError } from '../components/Toast'
 import { BottomBar, Button, Card, LoadError, Loading, Notice, Row, Title } from '../components/ui'
+import { balanceLabel, cashToPay } from '../lib/balance'
 import { money } from '../lib/format'
 import { errorText } from '../lib/errors'
 import { haptic, openExternal } from '../lib/telegram'
@@ -24,6 +25,7 @@ export function Checkout() {
   const cart = useCart()
   const addresses = useAddresses()
   const config = useConfig()
+  const { data: me } = useMe()
   const checkout = useCheckout()
   const toast = useToast()
   const toastError = useToastError()
@@ -34,6 +36,7 @@ export function Checkout() {
   const list = addresses.data ?? []
   const address = list.find((a) => a.id === picked) ?? list.find((a) => a.is_default) ?? list[0]
   const total = cart.data?.total
+  const balance = method === 'CASH' ? Number(me?.balance ?? 0) : 0
   // One key per distinct order: pressing twice or retrying after a lost answer cannot order twice.
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   const key = useMemo(() => crypto.randomUUID(), [address?.id, method, notes, total])
@@ -125,6 +128,12 @@ export function Checkout() {
           <Row label={`Mahsulotlar, ${cart.data.item_count} ta`} value={money(Number(cart.data.subtotal) - Number(cart.data.discount))} />
           <Row label="Yetkazish" value={Number(cart.data.delivery_fee) ? money(cart.data.delivery_fee) : 'Bepul'} />
           <Row strong label="Jami" value={money(cart.data.total)} />
+          {balance !== 0 && (
+            <>
+              <Row label={balanceLabel(balance)} value={money(Math.abs(balance))} />
+              <Row label="Kuryerga berasiz" value={<b>{money(cashToPay(cart.data.total, balance))}</b>} />
+            </>
+          )}
         </Card>
         {!cart.data.is_valid && checkout.isIdle && <Notice>Savatdagi mahsulotlar o'zgardi. <Link to="/cart" className="underline">Savatni tekshiring</Link>.</Notice>}
       </div>

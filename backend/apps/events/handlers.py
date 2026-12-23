@@ -52,7 +52,7 @@ def notify_payment_success(envelope: dict) -> None:
 
     p = envelope["payload"]
     notify_user(
-        p["customer_id"], "To'lov qabul qilindi", f"{p['order_number']} uchun {p['amount']} so'm to'lov qabul qilindi.",
+        p["customer_id"], "To'lov qabul qilindi", f"{p['order_number']} uchun {p.get('collected_amount', p['amount'])} so'm to'lov qabul qilindi.",
         type_="payment.succeeded", data={"order_id": p["order_id"]},
     )
 

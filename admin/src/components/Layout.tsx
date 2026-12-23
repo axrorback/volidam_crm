@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import {
-  BarChart3, Bell, Boxes, ClipboardList, CreditCard, Headset, LayoutDashboard, LogOut, Map, Megaphone,
+  Banknote, BarChart3, Bell, Boxes, ClipboardList, CreditCard, Headset, LayoutDashboard, LogOut, Map, Megaphone,
   Package, ScrollText, Settings, ShieldCheck, Star, Truck, UserCog, Users,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -21,6 +21,7 @@ const NAV = [
   { to: '/products', label: 'Mahsulotlar', icon: Package, admin: true },
   { to: '/inventory', label: 'Ombor', icon: Boxes, admin: true },
   { to: '/payments', label: "To'lovlar", icon: CreditCard, admin: true },
+  { to: '/cash', label: 'Naqd va qarzlar', icon: Banknote, admin: true },
   { to: '/delivery-proofs', label: 'Yetkazish isboti', icon: ShieldCheck, admin: true },
   { to: '/ratings', label: 'Baholar', icon: Star, admin: true },
   { to: '/marketing', label: 'Reklama va xabarlar', icon: Megaphone, admin: true },

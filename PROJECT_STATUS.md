@@ -23,18 +23,20 @@ Yangilangan: 2026-12-23
 - Click adapter interfeysi, `payment.click` consumer'i, buzuq eventlar jurnali va ularni qayta ishlash buyrug'i.
 - Mijoz boti: ro'yxatdan o'tish (OTP), buyurtma holati, bildirishnomalar, baholash.
 - Mini App: katalog, qidiruv, savat, xaritadan yoki GPS orqali manzil, naqd va Click, kuryer xaritada, bekor qilish, baholash, oxirgi buyurtmani takrorlash.
-- Kuryer boti: smena, taklifni qabul qilish, jonli joylashuv, naqd pulni qayd etish, rasm bilan yetkazish.
+- Kuryer boti: smena, taklifni qabul qilish, jonli joylashuv, olingan naqd pulni va mijoz haqida izohni kiritish.
 - Kuryer web ilovasi (`/courier/`): smena, taklif va sanoq, xarita, bosqichma-bosqich yetkazish, natijalar, xabarlar. Xabarlar WSS va bot orqali keladi.
-- Admin panel: baholar sahifasi, yordam telefoni, rasm majburiyligi sozlamasi.
+- Admin panel: baholar sahifasi, yordam telefoni, «Naqd va qarzlar» sahifasi.
+- Qarz va ortiqcha pul: kuryer olgan summa buyurtmadan farq qilsa, farq mijoz hisobiga yoziladi va keyingi naqd buyurtmada ko'rinadi.
+- Yetkazishda rasm va joylashuv tekshiruvi standart holatda o'chiq. Ikkalasini Sozlamalarda yoqish mumkin.
 
 ## Test natijalari
 
 | To'plam | Natija |
 |---|---|
-| Backend | 181 ta test o'tdi, 1 tasi (Kafka broker talab qiladigani) lokal ishlamadi |
-| Botlar | 27 ta test o'tdi |
-| Mini App (mijoz va kuryer) | 36 ta test o'tdi |
-| Admin panel | 11 ta test o'tdi |
+| Backend | 193 ta test o'tdi, 1 tasi (Kafka broker talab qiladigani) lokal ishlamadi |
+| Botlar | 43 ta test o'tdi |
+| Mini App (mijoz va kuryer) | 40 ta test o'tdi |
+| Admin panel | 14 ta test o'tdi |
 | To'liq oqim | Naqd buyurtma yetkazildi va baholandi. Click eventi consumer o'chiq paytda ikki marta yuborildi, yongach bir marta qo'llandi |
 
 Sinalmagan: haqiqiy Telegram, haqiqiy Click, sizning Kafka brokeringiz, Eskiz SMS.

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from decimal import Decimal
+
 from aiogram import Bot, F, Router
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
@@ -7,7 +9,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 
 from ..core.api import UserApi
-from ..core.format import h, money
+from ..core.format import h, money, parse_money
 from ..core.onboarding import OnboardingTexts, ShowHome, onboarding_router
 from ..core.runtime import replace, set_buttons
 from . import views
@@ -21,7 +23,8 @@ SIMPLE_ACTIONS = {
 
 class Delivery(StatesGroup):
     location = State()
-    photo = State()
+    cash = State()
+    note = State()
 
 
 async def show_order(message: Message, order: dict) -> None:
@@ -142,14 +145,6 @@ def _orders_router() -> Router:
         await callback.answer()
         await replace(callback, "↩️ Buyurtma boshqa kuryerga topshiriladi.")
 
-    @router.callback_query(F.data.regexp(r"^ord:cash:" + UUID))
-    async def cash(callback: CallbackQuery, api: UserApi) -> None:
-        order_id = callback.data.split(":")[2]
-        order = await api.get(f"/courier/orders/{order_id}/")
-        order = await api.post(f"/courier/orders/{order_id}/cash-collected/", {"amount": order["total_amount"]})
-        await callback.answer("To'lov qayd etildi")
-        await replace(callback, *views.order_card(order))
-
     @router.callback_query(F.data.regexp(r"^ord:fail:" + UUID))
     async def ask_fail_reason(callback: CallbackQuery) -> None:
         await callback.answer()
@@ -166,12 +161,34 @@ def _orders_router() -> Router:
 
 
 def _delivery_router() -> Router:
-    """Location, then photo. The photo caption becomes the courier's note."""
+    """Cash taken, then a note. Location and photo come in only when the settings ask for them.
+
+    Nothing is sent to the server before the last step, so every answer can still be changed.
+    """
     router = Router(name="delivery")
 
-    async def finish(message: Message, state: FSMContext, api: UserApi, photo: bytes | None, note: str = "") -> None:
+    async def ask_cash(message: Message, state: FSMContext) -> None:
         data = await state.get_data()
-        fields = {**data["point"], "captured_at": message.date.isoformat(), "capture_source": "telegram", "note": note[:500]}
+        if data["settlement"] is None:  # already paid
+            await ask_note(message, state)
+            return
+        await state.set_state(Delivery.cash)
+        await message.answer(views.cash_question(data["total"], data["settlement"]), reply_markup=views.cash_keyboard(data["settlement"]["due"]))
+
+    async def ask_note(message: Message, state: FSMContext) -> None:
+        data = await state.get_data()
+        cash, photo = data.get("cash"), data["photo_required"]
+        balance_after = Decimal(0) if cash is None else Decimal(data["settlement"]["balance"] or 0) + cash - Decimal(data["total"])
+        await state.set_state(Delivery.note)
+        await message.answer(
+            views.note_question(cash, balance_after, photo), reply_markup=views.note_keyboard(cash is not None, photo),
+        )
+
+    async def finish(message: Message, state: FSMContext, api: UserApi, photo: bytes | None = None, note: str = "") -> None:
+        data = await state.get_data()
+        fields = {**data.get("point", {}), "captured_at": message.date.isoformat(), "capture_source": "telegram", "note": note[:500]}
+        if data.get("cash") is not None:
+            fields["cash_amount"] = data["cash"]
         files = {"photo": ("proof.jpg", photo, "image/jpeg")} if photo else {}
         result = await api.upload(f"/courier/orders/{data['order_id']}/complete/", fields, files)
         await state.clear()
@@ -183,12 +200,22 @@ def _delivery_router() -> Router:
             text = f"🕵️ Manzildan {distance} m uzoqdasiz, shuning uchun administrator tekshiradi."
         await message.answer(text, reply_markup=views.menu(me["is_online"]))
 
-    @router.callback_query(F.data.regexp(r"^ord:deliver:" + UUID))
-    async def begin(callback: CallbackQuery, state: FSMContext) -> None:
-        await state.set_state(Delivery.location)
-        await state.set_data({"order_id": callback.data.split(":")[2]})
+    # "ord:cash" is the button on cards sent before cash became a part of this step.
+    @router.callback_query(F.data.regexp(r"^ord:(deliver|cash):" + UUID))
+    async def begin(callback: CallbackQuery, state: FSMContext, api: UserApi) -> None:
+        order_id = callback.data.split(":")[2]
+        order, config = await api.get(f"/courier/orders/{order_id}/"), await api.get("/config/")
+        unpaid = order["payment_method"] == "CASH" and order["payment_status"] != "PAID"
+        await state.set_data({
+            "order_id": order_id, "total": order["total_amount"], "settlement": order["settlement"] if unpaid else None,
+            "photo_required": config["delivery_photo_required"],
+        })
         await callback.answer()
-        await callback.message.answer("📍 Mijoz manzilida turib, joylashuvni yuboring.", reply_markup=views.LOCATION_KEYBOARD)
+        if config["delivery_location_required"]:
+            await state.set_state(Delivery.location)
+            await callback.message.answer("📍 Mijoz manzilida turib, joylashuvni yuboring.", reply_markup=views.LOCATION_KEYBOARD)
+        else:
+            await ask_cash(callback.message, state)
 
     @router.message(StateFilter(Delivery), F.text == views.CANCEL)
     async def cancel(message: Message, state: FSMContext, api: UserApi) -> None:
@@ -197,30 +224,45 @@ def _delivery_router() -> Router:
         await message.answer("Bekor qilindi. Buyurtma hali faol.", reply_markup=views.menu(me["is_online"]))
 
     @router.message(Delivery.location, F.location, ~F.forward_origin)
-    async def location(message: Message, state: FSMContext, api: UserApi) -> None:
+    async def location(message: Message, state: FSMContext) -> None:
         loc = message.location
         point = {"latitude": loc.latitude, "longitude": loc.longitude}
         if loc.horizontal_accuracy is not None:
             point["accuracy"] = loc.horizontal_accuracy
         await state.update_data(point=point)
-        if not (await api.get("/config/"))["delivery_photo_required"]:
-            await finish(message, state, api, None)
-            return
-        await state.set_state(Delivery.photo)
-        await message.answer("📷 Yetkazilgan suvni rasmga olib yuboring. Izohni rasm tagiga yozishingiz mumkin.", reply_markup=views.CANCEL_KEYBOARD)
-
-    @router.message(Delivery.photo, F.photo, ~F.forward_origin)
-    async def photo(message: Message, state: FSMContext, api: UserApi, bot: Bot) -> None:
-        buffer = await bot.download(message.photo[-1])
-        await finish(message, state, api, buffer.read(), message.caption or "")
+        await ask_cash(message, state)
 
     @router.message(Delivery.location)
     async def need_location(message: Message) -> None:
         await message.answer("👇 «Joylashuvni yuborish» tugmasini bosing.", reply_markup=views.LOCATION_KEYBOARD)
 
-    @router.message(Delivery.photo)
-    async def need_photo(message: Message) -> None:
-        await message.answer("📷 Hozir olingan rasmni yuboring. Fayl yoki uzatilgan rasm qabul qilinmaydi.", reply_markup=views.CANCEL_KEYBOARD)
+    @router.message(Delivery.cash, ~F.location)
+    async def cash(message: Message, state: FSMContext) -> None:
+        amount = parse_money(message.text or "")
+        if amount is None:
+            await message.answer("Faqat summani yozing, masalan: 24000. Pul olmagan bo'lsangiz, 0 yozing.")
+            return
+        await state.update_data(cash=amount)
+        await ask_note(message, state)
+
+    @router.message(Delivery.note, F.text == views.CHANGE_CASH)
+    async def change_cash(message: Message, state: FSMContext) -> None:
+        await ask_cash(message, state)
+
+    @router.message(Delivery.note, F.photo, ~F.forward_origin)
+    async def photo(message: Message, state: FSMContext, api: UserApi, bot: Bot) -> None:
+        buffer = await bot.download(message.photo[-1])
+        await finish(message, state, api, buffer.read(), message.caption or "")
+
+    @router.message(Delivery.note, ~F.location)
+    async def note(message: Message, state: FSMContext, api: UserApi) -> None:
+        data = await state.get_data()
+        if data["photo_required"]:
+            await message.answer("📷 Hozir olingan rasmni yuboring. Fayl yoki uzatilgan rasm qabul qilinmaydi.")
+        elif not message.text:
+            await message.answer("🗒 Izohni matn qilib yozing yoki tugmani bosing.")
+        else:
+            await finish(message, state, api, note="" if message.text == views.NO_NOTE else message.text)
 
     return router
 

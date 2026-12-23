@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { useToast, useToastError } from '../../components/Toast'
 import { BottomBar, Button, Card, LoadError, Loading, Notice, Row } from '../../components/ui'
-import { litres, money } from '../../lib/format'
+import { dateTime, litres, money } from '../../lib/format'
 import { addressLine } from '../../lib/orders'
 import { haptic, openExternal } from '../../lib/telegram'
 import { useLive } from '../live'
@@ -80,15 +80,51 @@ function NextStep({ order }: { order: CourierOrder }) {
       case 'PICKED_UP':
         return <Button busy={busy} onClick={() => void run({ action: 'start' })}>Yo'lga chiqdim</Button>
       case 'ON_THE_WAY':
-        return cashDue(order)
-          ? <Button busy={busy} onClick={() => void run({ action: 'cash-collected', body: { amount: order.total_amount } })}>{money(order.total_amount)} naqd oldim</Button>
-          : <Link to="deliver" className="flex min-h-12 items-center justify-center rounded-2xl bg-water px-5 font-semibold text-on-water">Yetkazishni yakunlash</Link>
+        return <Link to="deliver" className="flex min-h-12 items-center justify-center rounded-2xl bg-water px-5 font-semibold text-on-water">Yetkazishni yakunlash</Link>
       default:
         return null
     }
   }
   const content = step()
   return content && <BottomBar>{content}</BottomBar>
+}
+
+function Money({ order }: { order: CourierOrder }) {
+  const { collected, due } = order.settlement
+  const balance = Number(order.settlement.balance ?? 0)
+  const difference = collected === null ? 0 : Number(collected) - Number(order.total_amount)
+  return (
+    <>
+      {(balance !== 0 || difference !== 0) && <Row label="Buyurtma" value={money(order.total_amount)} />}
+      {balance !== 0 && <Row label={balance < 0 ? 'Mijozning oldingi qarzi' : "Mijozning ortiqcha to'lovi"} value={<b className={balance < 0 ? 'text-bad' : 'text-ok'}>{money(Math.abs(balance))}</b>} />}
+      {cashDue(order)
+        ? <Row strong label="Mijozdan olinadi" value={money(due)} />
+        : <Row strong label={collected === null ? "To'langan" : 'Naqd olindi'} value={money(collected ?? order.total_amount)} />}
+      {difference !== 0 && <Row label={difference < 0 ? 'Kam olindi' : 'Ortiqcha olindi'} value={money(Math.abs(difference))} />}
+    </>
+  )
+}
+
+/** Said at the top, so that the courier knows before ringing the bell. */
+function BalanceNotice({ order }: { order: CourierOrder }) {
+  const balance = Number(order.settlement.balance ?? 0)
+  if (!balance) return null
+  const what = balance < 0 ? `Mijozning ${money(-balance)} qarzi bor.` : `Mijoz oldin ${money(balance)} ortiqcha to'lagan.`
+  return <Notice>{what} {cashDue(order) ? `Hammasi bo'lib ${money(order.settlement.due)} oling.` : "Bu buyurtma to'langan."}</Notice>
+}
+
+function Notes({ order }: { order: CourierOrder }) {
+  if (!order.customer_notes.length && !order.courier_note) return null
+  return (
+    <Card title="Kuryer izohlari">
+      <ul className="space-y-3">
+        {order.courier_note && <li>{order.courier_note}<span className="block text-[15px] text-muted">Shu buyurtmada</span></li>}
+        {order.customer_notes.map((note) => (
+          <li key={note.id}>{note.text}<span className="block text-[15px] text-muted">{note.courier_name}, {dateTime(note.created_at)}</span></li>
+        ))}
+      </ul>
+    </Card>
+  )
 }
 
 function Release({ order }: { order: CourierOrder }) {
@@ -170,6 +206,7 @@ export function OrderPage() {
         <h1 className="text-[26px] leading-tight font-bold">{taskText(order)}</h1>
       </header>
       <Progress order={order} />
+      <BalanceNotice order={order} />
       {order.delivery_review === 'PENDING' && <Notice>Siz manzildan uzoqda turib yakunladingiz. Natijani shu yerda va botda bildiramiz.</Notice>}
       {working && <StopsMap stops={[place]} me={position} />}
       {working && <Contact order={order} />}
@@ -179,11 +216,12 @@ export function OrderPage() {
         {address.instructions && <p className="mt-2 text-[15px] text-muted">{address.instructions}</p>}
         {order.notes && <p className="mt-2 rounded-xl bg-tint p-3 text-[15px]">{order.notes}</p>}
       </Card>
+      <Notes order={order} />
       <Card title="Yuk">
         {order.items.map((item) => (
           <Row key={`${item.product_name}-${item.volume_liters}`} label={`${item.product_name}, ${litres(item.volume_liters)}`} value={`${item.quantity} dona`} />
         ))}
-        <Row strong label={cashDue(order) ? 'Mijozdan olinadi' : "To'langan"} value={money(order.total_amount)} />
+        <Money order={order} />
       </Card>
       <Release order={order} />
       <Fail order={order} />

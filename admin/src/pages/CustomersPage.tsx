@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Balance } from '../components/Balance'
 import { Badge, Card, ErrorBox, Input, PageHeader, Pagination, Select, Table } from '../components/ui'
 import { api } from '../lib/api'
 import { formatDateTime, formatMoney } from '../lib/format'
@@ -54,6 +55,7 @@ export default function CustomersPage() {
             { key: 'p', header: 'Telefon', render: (r) => r.phone },
             { key: 'o', header: 'Buyurtmalar', render: (r) => r.order_count, className: 'text-right' },
             { key: 't', header: 'Jami xarid', render: (r) => formatMoney(r.total_spent), className: 'text-right tabular-nums' },
+            { key: 'b', header: 'Hisob', render: (r) => (Number(r.balance) ? <Balance value={r.balance} /> : '—') },
             { key: 's', header: 'Holat', render: (r) => (r.is_active ? <Badge tone="green">Faol</Badge> : <Badge tone="red">Bloklangan</Badge>) },
             { key: 'd', header: "Ro'yxatdan o'tgan", render: (r) => formatDateTime(r.date_joined) },
           ]}

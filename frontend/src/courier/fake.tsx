@@ -22,7 +22,8 @@ export function makeCourierOrder(overrides: Partial<CourierOrder> = {}): Courier
     delivery_address: { full_address: 'Chilonzor 9', entrance: '2', floor: '', apartment: '14', instructions: 'Domofon 14' },
     destination: HOME, warehouse: { id: 'w1', name: 'Asosiy ombor', address: 'Sergeli 1', requires_pickup: true, ...HOME },
     items: [{ product_name: 'Volidam suvi', volume_liters: '19.00', quantity: 2 }], total_amount: '40000.00', payment_method: 'CASH',
-    payment_status: 'UNPAID', notes: '', delivery_review: 'NONE', delivered_at: null, created_at: '2026-12-23T09:05:00Z', ...overrides,
+    payment_status: 'UNPAID', notes: '', delivery_review: 'NONE', delivered_at: null, created_at: '2026-12-23T09:05:00Z',
+    settlement: { collected: null, balance: '0.00', due: '40000.00' }, customer_notes: [], courier_note: '', ...overrides,
   }
 }
 
@@ -79,6 +80,8 @@ export class CourierServer {
   notifications: Notification[] = []
   unread = 0
   review = false
+  /** Photo and location are not asked for unless an administrator switches them on. */
+  strict = false
   calls: Call[] = []
   failures = new Map<string, { status: number; code: string }>()
 
@@ -101,7 +104,7 @@ export class CourierServer {
         }
       case 'POST /auth/telegram/':
       case 'POST /auth/refresh/': return { access: 'access', refresh: 'refresh' }
-      case 'GET /config/': return { delivery_photo_required: true, support_phone: '', payment_methods: ['CASH'] }
+      case 'GET /config/': return { delivery_photo_required: this.strict, delivery_location_required: this.strict, support_phone: '', payment_methods: ['CASH'] }
       case 'GET /courier/offers/': return this.offers
       case 'POST /courier/offers/f1/accept/':
         this.offers = []
@@ -114,7 +117,6 @@ export class CourierServer {
       case 'GET /courier/orders/o1/': return this.orders[0]
       case 'POST /courier/orders/o1/pickup/': return this.change({ status: 'PICKED_UP' })
       case 'POST /courier/orders/o1/start/': return this.change({ status: 'ON_THE_WAY' })
-      case 'POST /courier/orders/o1/cash-collected/': return this.change({ payment_status: 'PAID' })
       case 'POST /courier/orders/o1/fail/': return this.change({ status: 'FAILED_DELIVERY' })
       case 'POST /courier/orders/o1/release/':
         this.orders = []

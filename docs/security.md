@@ -17,7 +17,7 @@
 ## Input and business rules
 
 * The server recalculates prices, discounts, delivery fee, totals and stock at checkout; client values are ignored.
-* Order state changes go through a single state machine; payment status changes only through `payment.click` events, courier cash confirmation (amount checked) or audited admin actions.
+* Order state changes go through a single state machine; payment status changes only through `payment.click` events, courier cash confirmation (any difference from the total goes to the customer's balance) or audited admin actions.
 * Checkout is idempotent (`Idempotency-Key`), `payment.click` events and all other consumers are idempotent.
 * Uploads: images only, size-limited, re-validated with Pillow; proof photos de-duplicated by SHA-256; private files served only through authorised endpoints.
 * Rate limits: OTP request/verify (per IP and per phone), staff login, location updates, WebSocket messages, general anon/user throttles (`THROTTLE_*`).

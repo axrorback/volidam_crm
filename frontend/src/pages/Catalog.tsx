@@ -2,7 +2,7 @@ import { ChevronRight, MapPin, RotateCcw, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
-import { useAddresses, useHome, useOrders, useProducts, useRepeatOrder } from '../api/queries'
+import { useAddresses, useHome, useMe, useOrders, useProducts, useRepeatOrder } from '../api/queries'
 import type { Banner, Product } from '../api/types'
 import { ProductPicture } from '../components/Bottle'
 import { BuyControl } from '../components/BuyControl'
@@ -24,6 +24,21 @@ function DeliverTo() {
       </span>
       <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />
     </Link>
+  )
+}
+
+function BalanceCard() {
+  const { data } = useMe()
+  const balance = Number(data?.balance ?? 0)
+  if (!balance) return null
+  return (
+    <section className="rounded-2xl bg-card p-4">
+      <p className="flex justify-between gap-4 font-bold">
+        <span>{balance < 0 ? 'Qarzingiz' : "Ortiqcha to'lovingiz"}</span>
+        <span className={balance < 0 ? 'text-bad' : 'text-ok'}>{money(Math.abs(balance))}</span>
+      </p>
+      <p className="mt-0.5 text-[15px] text-muted">{balance < 0 ? "Keyingi naqd buyurtmada kuryerga qo'shib berasiz." : 'Keyingi naqd buyurtmada shuncha kam berasiz.'}</p>
+    </section>
   )
 }
 
@@ -124,6 +139,7 @@ export function Catalog() {
     <div className="space-y-4">
       <h1 className="sr-only">Katalog</h1>
       <DeliverTo />
+      <BalanceCard />
       <RepeatLast />
       <Banners banners={home.data?.banners ?? []} onCategory={setCategory} />
       <label className="relative block">

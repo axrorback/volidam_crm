@@ -129,3 +129,10 @@ async def test_bot_identifies_itself_and_the_user(customer, backend):
     await customer.say("/start")
     headers = backend.requests[0][2].headers
     assert headers["X-Bot-Secret"] == "secret" and headers["X-Telegram-User"] == "501"
+
+
+@pytest.mark.parametrize(("balance", "expected"), [("-3000.00", "Qarz: <b>3 000 so'm</b>"), ("1500.00", "Ortiqcha to'lov: <b>1 500 so'm</b>"), ("0.00", None)])
+async def test_profile_shows_the_balance(customer, backend, balance, expected):
+    backend.routes[("GET", "/customers/me/")] = {"full_name": "Ali", "phone": "+998901234567", "completed_orders": 3, "addresses": [], "balance": balance}
+    text = texts(await customer.say("👤 Profilim"))
+    assert expected in text if expected else "Keyingi naqd" not in text

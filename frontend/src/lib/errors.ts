@@ -29,6 +29,7 @@ const MESSAGES: Record<string, string> = {
   PAYMENT_NOT_CONFIRMED: "Mijozning to'lovi hali tasdiqlanmagan.",
   REVIEW_PENDING: 'Bu yetkazishni administrator tekshiryapti.',
   PHOTO_REQUIRED: 'Yetkazilgan suvni rasmga oling.',
+  LOCATION_REQUIRED: "Joylashuvingiz aniqlanmadi. Ruxsat berib, qayta urinib ko'ring.",
   PHOTO_STALE: 'Rasm eskirgan. Hozir yangi rasm oling.',
   DUPLICATE_PHOTO: 'Bu rasm avval ishlatilgan. Yangi rasm oling.',
   LOCATION_LOW_ACCURACY: "GPS aniqligi past. Ochiq joyga chiqib, qayta urinib ko'ring.",

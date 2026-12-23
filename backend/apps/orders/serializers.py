@@ -73,7 +73,8 @@ class OrderDetailSerializer(serializers.ModelSerializer):
         p = next((p for p in obj.payments.all() if p.is_active), None)
         if not p:
             return None
-        return {"id": str(p.id), "method": p.method, "status": p.status, "amount": str(p.amount), "paid_at": p.paid_at}
+        return {"id": str(p.id), "method": p.method, "status": p.status, "amount": str(p.amount), "paid_at": p.paid_at,
+                "collected_amount": str(p.collected_amount) if p.collected_amount is not None else None}
 
 
 class CheckoutPreviewSerializer(serializers.Serializer):

@@ -71,7 +71,7 @@ function PaymentModal({ payment, onClose, onChanged }: { payment: Payment; onClo
         <div><dt className="text-xs text-slate-500">Summa</dt><dd>{formatMoney(payment.amount)}</dd></div>
         <div><dt className="text-xs text-slate-500">Click buyurtma ID</dt><dd className="break-all">{payment.provider_order_id ?? '—'}</dd></div>
         <div><dt className="text-xs text-slate-500">Hisob identifikatori</dt><dd className="break-all">{payment.external_service_id || '—'}</dd></div>
-        <div><dt className="text-xs text-slate-500">Naqd yig'gan</dt><dd>{payment.collected_by_name ?? '—'}</dd></div>
+        <div><dt className="text-xs text-slate-500">Naqd yig'gan</dt><dd>{payment.collected_by_name ?? '—'}{payment.collected_amount !== null && `, ${formatMoney(payment.collected_amount)}`}</dd></div>
         <div><dt className="text-xs text-slate-500">Qaytarilgan</dt><dd>{formatDateTime(payment.refunded_at)}</dd></div>
         {payment.failure_reason && <div className="col-span-full text-red-600">{payment.failure_reason}</div>}
       </dl>

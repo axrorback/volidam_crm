@@ -80,7 +80,8 @@ class SystemSettings(models.Model):
     delivery_warning_threshold_m = models.PositiveIntegerField(default=300)
     delivery_critical_requires_review = models.BooleanField(default=True)
     delivery_poor_accuracy_m = models.PositiveIntegerField(default=75)
-    delivery_photo_required = models.BooleanField(default=True, help_text="Couriers must attach a photo to complete a delivery")
+    delivery_photo_required = models.BooleanField(default=False, help_text="Couriers must attach a photo to complete a delivery")
+    delivery_location_required = models.BooleanField(default=False, help_text="Check the courier's GPS position against the address on delivery")
     delivery_photo_max_age_seconds = models.PositiveIntegerField(default=600)
 
     # Location
@@ -98,7 +99,7 @@ class SystemSettings(models.Model):
 
     updated_at = models.DateTimeField(auto_now=True)
 
-    CACHE_KEY = "system-settings:v2"
+    CACHE_KEY = "system-settings:v3"
 
     class Meta:
         verbose_name = "system settings"

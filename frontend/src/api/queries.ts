@@ -4,7 +4,7 @@ import {
 
 import { ApiError, request } from './client'
 import type {
-  Address, AddressInput, Cart, CheckoutResult, Config, HomeFeed, Order, OrderStatus, OrderSummary, Page,
+  Address, AddressInput, Cart, CheckoutResult, Config, HomeFeed, Me, Order, OrderStatus, OrderSummary, Page,
   PaymentMethod, Product, Tracking,
 } from './types'
 
@@ -21,6 +21,8 @@ export function createQueryClient() {
 }
 
 const MINUTE = 60_000
+
+export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => request<Me>('/customers/me/') })
 
 export const useConfig = () =>
   useQuery({ queryKey: ['config'], queryFn: () => request<Config>('/config/'), staleTime: 5 * MINUTE })

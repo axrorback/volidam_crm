@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { Balance, CourierNotes } from '../components/Balance'
 import { ProofMap } from '../components/ProofMap'
 import { ProofPhoto } from '../components/ProofPhoto'
 import { ReviewButtons } from '../components/ReviewButtons'
@@ -60,6 +61,7 @@ export default function OrderDetailPage() {
             <Info label="Holat"><StatusBadge status={o.status} /></Info>
             <Info label="To'lov">{o.payment_method === 'CASH' ? 'Naqd' : 'Click'} <StatusBadge status={o.payment_status} kind="payment" /></Info>
             <Info label="Mijoz"><Link className="text-sky-700" to={`/customers/${o.customer}`}>{o.customer_name}</Link><div className="text-xs">{o.customer_phone}</div></Info>
+            <Info label="Mijoz hisobi"><Balance value={o.customer_balance} /></Info>
             <Info label="Kuryer">{o.courier ? <Link className="text-sky-700" to={`/couriers/${o.courier}`}>{o.courier_name}</Link> : '—'}</Info>
             <Info label="Ombor">{o.warehouse_name ?? '—'}</Info>
             <Info label="Yaratilgan">{formatDateTime(o.created_at)}</Info>
@@ -88,6 +90,7 @@ export default function OrderDetailPage() {
               <div>Chegirma: −{formatMoney(o.discount)}</div>
               <div>Yetkazish: {formatMoney(o.delivery_fee)}</div>
               <div className="text-base font-semibold">Jami: {formatMoney(o.total_amount)}</div>
+              {o.payments.filter((p) => p.collected_amount !== null).map((p) => <div key={p.id}>Kuryer oldi: <b>{formatMoney(p.collected_amount)}</b></div>)}
             </div>
           </div>
         </Card>
@@ -104,15 +107,15 @@ export default function OrderDetailPage() {
         </Card>
       </div>
 
+      {o.customer_notes.length > 0 && <Card title="Mijoz haqida oldingi kuryer izohlari"><CourierNotes notes={o.customer_notes} /></Card>}
       {o.delivery_proofs.map((p) => (
-        <Card key={p.id} title={<span className="flex items-center gap-2">Yetkazish isboti <StatusBadge status={p.result} kind="raw" /> <StatusBadge status={p.review_status} kind="raw" /></span>}>
+        <Card key={p.id} title={<span className="flex items-center gap-2">Yetkazish isboti {p.result !== 'NOT_CHECKED' && <><StatusBadge status={p.result} kind="raw" /> <StatusBadge status={p.review_status} kind="raw" /></>}</span>}>
           <div className="grid gap-4 lg:grid-cols-3">
             <ProofPhoto url={p.photo_url} />
-            <ProofMap destination={[p.destination_latitude, p.destination_longitude]} actual={[p.captured_latitude, p.captured_longitude]} accuracy={p.gps_accuracy} />
+            <ProofMap proof={p} />
             <dl className="space-y-1 text-sm">
-              <Info label="Masofa">{Math.round(p.distance_m)} m</Info>
-              <Info label="GPS aniqligi">{p.gps_accuracy != null ? `±${Math.round(p.gps_accuracy)} m` : '—'}</Info>
-              <Info label="Suratga olingan">{formatDateTime(p.captured_at)}</Info>
+              {p.distance_m != null && <Info label="Masofa">{Math.round(p.distance_m)} m{p.gps_accuracy != null && ` (GPS ±${Math.round(p.gps_accuracy)} m)`}</Info>}
+              <Info label="Yakunlangan">{formatDateTime(p.captured_at)}</Info>
               <Info label="Serverga kelgan">{formatDateTime(p.server_received_at)}</Info>
               <Info label="Kuryer">{p.courier_name}</Info>
               {p.courier_note && <Info label="Kuryer izohi">{p.courier_note}</Info>}

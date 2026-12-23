@@ -50,15 +50,16 @@ export interface DeliveryProof {
   order_number: string
   courier: string
   courier_name: string
-  captured_latitude: number
-  captured_longitude: number
+  /** Position and distance are empty when the location check is switched off. */
+  captured_latitude: number | null
+  captured_longitude: number | null
   destination_latitude: number
   destination_longitude: number
   gps_accuracy: number | null
   captured_at: string
   server_received_at: string
-  distance_m: number
-  result: 'VERIFIED' | 'WARNING' | 'CRITICAL' | 'LOW_ACCURACY'
+  distance_m: number | null
+  result: 'NOT_CHECKED' | 'VERIFIED' | 'WARNING' | 'CRITICAL' | 'LOW_ACCURACY'
   review_status: 'NOT_REQUIRED' | 'PENDING' | 'APPROVED' | 'REJECTED'
   review_comment: string
   courier_note: string
@@ -91,6 +92,9 @@ export interface Payment {
   provider_order_id: string | null
   paid_at: string | null
   collected_by_name?: string | null
+  collected_amount: string | null
+  customer?: string
+  customer_name?: string
   refunded_at: string | null
   failure_reason: string
   customer_phone?: string
@@ -117,6 +121,8 @@ export interface OrderDetail extends OrderListItem {
   cancel_reason: string
   failure_reason: string
   dispatch_attempts: number
+  customer_balance: string
+  customer_notes: CustomerNote[]
 }
 
 export interface Courier {
@@ -201,9 +207,12 @@ export interface ChatMessage {
 export interface LiveCourier { courier_id: string; full_name: string; phone: string; active_orders: number; availability: 'AVAILABLE' | 'BUSY'; location: (LatLng & { accuracy?: number | null; recorded_at?: string }) | null; location_stale: boolean }
 export interface LiveOrder { order_id: string; order_number: string; status: OrderStatus; destination: LatLng; courier_id: string | null; courier_name: string | null; total_amount: string; is_flagged: boolean }
 
-export interface CustomerRow { id: string; phone: string; full_name: string; is_active: boolean; date_joined: string; last_login: string | null; order_count: number; total_spent: string }
+export interface CustomerRow { id: string; phone: string; full_name: string; is_active: boolean; date_joined: string; last_login: string | null; order_count: number; total_spent: string; balance: string }
+export interface CustomerNote { id: string; text: string; courier_name: string; order_id: string; order_number: string; created_at: string }
+export interface BalanceEntry { id: string; kind: 'ORDER' | 'REFUND' | 'MANUAL'; amount: string; order: string | null; order_number: string | null; actor_name: string | null; comment: string; created_at: string }
+export interface BalanceSummary { debt: string; credit: string; debtors: number; creditors: number }
 export interface Address { id: string; title: string; label: string; full_address: string; entrance: string; floor: string; apartment: string; instructions: string; latitude: number; longitude: number; is_default: boolean }
-export interface CustomerDetail extends CustomerRow { addresses: Address[] }
+export interface CustomerDetail extends CustomerRow { addresses: Address[]; courier_notes: CustomerNote[] }
 export interface Shift { id: string; started_at: string; ended_at: string | null; end_reason: string; duration_seconds: number | null }
 export interface CourierStats {
   delivered: number; failed: number; active: number; cash_collected: string; delivered_value: string; delivery_fees: string

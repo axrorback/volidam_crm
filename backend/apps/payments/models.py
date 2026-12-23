@@ -51,3 +51,23 @@ class PaymentEvent(models.Model):
 
     class Meta:
         ordering = ["created_at", "id"]
+
+
+class BalanceEntry(UUIDModel):
+    """Append-only change of what a customer owes (negative) or has paid in advance (positive)."""
+
+    class Kind(models.TextChoices):
+        ORDER = "ORDER", "Cash at the door differed from the order total"
+        REFUND = "REFUND", "The order was refunded"
+        MANUAL = "MANUAL", "Recorded by an administrator"
+
+    customer = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="balance_entries")
+    order = models.ForeignKey("orders.Order", null=True, blank=True, on_delete=models.PROTECT, related_name="balance_entries")
+    kind = models.CharField(max_length=8, choices=Kind.choices)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    actor = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    comment = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["order", "kind"], name="one_balance_entry_per_order_and_kind")]

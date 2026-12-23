@@ -40,6 +40,7 @@ const SECTIONS: { title: string; fields: Def[] }[] = [
   ] },
   { title: 'Yetkazishni tasdiqlash', fields: [
     { key: 'delivery_photo_required', label: 'Yetkazishda rasm majburiy', type: 'bool' },
+    { key: 'delivery_location_required', label: 'Yetkazishda joylashuv tekshiriladi', type: 'bool', hint: "O'chiq bo'lsa, pastdagi masofa sozlamalari ishlamaydi" },
     { key: 'delivery_normal_threshold_m', label: 'Normal masofa (m)', type: 'number' },
     { key: 'delivery_warning_threshold_m', label: 'Ogohlantirish chegarasi (m)', type: 'number' },
     { key: 'delivery_critical_requires_review', label: 'Kritik holat admin tekshiruvini talab qiladi', type: 'bool' },

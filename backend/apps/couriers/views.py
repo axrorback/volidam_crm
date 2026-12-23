@@ -149,7 +149,7 @@ class CourierOrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, view
     filter_backends: list = []
 
     def get_queryset(self):
-        qs = Order.objects.filter(courier=self.request.user).select_related("customer", "warehouse").prefetch_related("items").order_by("-created_at")
+        qs = Order.objects.filter(courier=self.request.user).select_related("customer", "warehouse").prefetch_related("items", "payments", "delivery_proofs").order_by("-created_at")
         group = self.request.query_params.get("group")
         if group in STATUS_GROUPS:
             qs = qs.filter(status__in=STATUS_GROUPS[group])

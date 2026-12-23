@@ -1,11 +1,13 @@
 import json
 import time
+from urllib.parse import unquote_plus
 
 import httpx
 import pytest
 from aiogram.types import Location
 
 from volidam_bots.core.api import VolidamApi
+from volidam_bots.core.format import parse_money
 from volidam_bots.courier.live_location import MAX_SILENCE, LiveLocations
 
 from .conftest import APP_URL, buttons, texts
@@ -23,8 +25,19 @@ def order(status="ACCEPTED", paid=False, **extra):
         "id": OID, "order_number": "VLDM-26-001", "status": status, "customer": {"full_name": "Ali", "phone": "+998901234567"},
         "delivery_address": {"full_address": "Amir Temur 1", "entrance": "2", "floor": "", "apartment": "14", "instructions": "Domofon <7>"},
         "destination": {"latitude": 41.3, "longitude": 69.2}, "items": [{"product_name": "Suv 19L", "quantity": 2}], "notes": "",
-        "total_amount": "35000.00", "payment_method": "CASH", "payment_status": "PAID" if paid else "UNPAID", "delivery_review": "NONE", **extra,
+        "total_amount": "35000.00", "payment_method": "CASH", "payment_status": "PAID" if paid else "UNPAID", "delivery_review": "NONE",
+        "settlement": {"collected": "35000.00" if paid else None, "balance": "0.00", "due": "0.00" if paid else "35000.00"},
+        "customer_notes": [], "courier_note": "", **extra,
     }
+
+
+def config(photo=False, location=False) -> dict:
+    return {"support_phone": "", "delivery_photo_required": photo, "delivery_location_required": location}
+
+
+def sent_form(backend) -> str:
+    """The body of the last delivery: multipart with a photo, a plain form without one."""
+    return unquote_plus(next(r for m, p, r in reversed(backend.requests) if p == f"{ORDER}complete/").content.decode(errors="replace"))
 
 
 def actions(calls) -> list[str]:
@@ -34,7 +47,8 @@ def actions(calls) -> list[str]:
 @pytest.fixture(autouse=True)
 def _defaults(backend):
     backend.routes |= {
-        ("GET", "/courier/profile/"): PROFILE, ("GET", "/config/"): {"support_phone": "", "delivery_photo_required": True},
+        ("GET", "/courier/profile/"): PROFILE, ("GET", "/config/"): config(),
+        ("GET", ORDER): order("ON_THE_WAY"),
         ("POST", "/courier/location/"): {},
     }
 
@@ -66,46 +80,86 @@ async def test_rejecting_an_offer(courier, backend):
 
 async def test_each_status_offers_only_the_next_step(courier, backend):
     for path, result, expected in (
-        ("pickup", order("PICKED_UP"), ["start"]), ("start", order("ON_THE_WAY"), ["cash", "fail"]),
+        ("pickup", order("PICKED_UP"), ["start"]), ("start", order("ON_THE_WAY"), ["deliver", "fail"]),
     ):
         backend.routes[("POST", f"{ORDER}{path}/")] = result
         assert actions(await courier.tap(f"ord:{path}:{OID}")) == expected
-    backend.routes |= {("GET", ORDER): order("ON_THE_WAY"), ("POST", f"{ORDER}cash-collected/"): order("ON_THE_WAY", paid=True)}
-    assert actions(await courier.tap(f"ord:cash:{OID}")) == ["deliver", "fail"]
-    assert backend.body("POST", f"{ORDER}cash-collected/") == {"amount": "35000.00"}
 
 
-async def test_delivery_with_location_and_photo(courier, backend):
+async def test_card_shows_debt_and_earlier_notes(courier, backend):
+    backend.routes[("GET", ORDER)] = order(
+        "ON_THE_WAY", settlement={"collected": None, "balance": "-3000.00", "due": "38000.00"}, customer_notes=[{"text": "Iti bor <katta>"}],
+    )
+    text = texts(await courier.tap(f"ord:show:{OID}"))
+    for part in ("Mijozdan olinadi: <b>38 000 so'm</b>", "Buyurtma: 35 000 so'm", "Qarz: <b>3 000 so'm</b>", "• Iti bor &lt;katta&gt;"):
+        assert part in text
+
+
+async def test_delivery_asks_only_for_cash_and_a_note(courier, backend):
+    backend.routes[("POST", f"{ORDER}complete/")] = {"order": order("DELIVERED", True), "verification": {"distance_m": None}}
+    calls = await courier.tap(f"ord:deliver:{OID}")
+    assert "Qancha oldingiz" in texts(calls) and buttons(calls)[0].text == "35 000 so'm"
+    assert "Faqat summani yozing" in texts(await courier.say("hammasini"))
+    assert "qarzi: <b>3 000 so'm</b>" in texts(await courier.say("32 ming"))
+    await courier.say("✏️ Summani o'zgartirish")
+    assert "ortiqcha puli: <b>2 000 so'm</b>" in texts(await courier.say("37.000"))
+    assert not backend.called("POST", f"{ORDER}complete/")
+    assert "yetkazildi" in texts(await courier.say("Qo'shniga berdim"))
+    form = sent_form(backend)
+    assert "37000" in form and "Qo'shniga berdim" in form and "latitude" not in form
+
+
+async def test_usual_delivery_is_two_taps_even_from_an_old_card(courier, backend):
+    backend.routes[("POST", f"{ORDER}complete/")] = {"order": order("DELIVERED", True), "verification": {"distance_m": None}}
+    await courier.tap(f"ord:cash:{OID}")
+    calls = await courier.say("35 000 so'm")
+    assert "qarzi" not in texts(calls)
+    assert "yetkazildi" in texts(await courier.say("✅ Izohsiz yakunlash"))
+    assert "35000" in sent_form(backend) and "Izohsiz" not in sent_form(backend)
+
+
+@pytest.mark.parametrize(("text", "amount"), [
+    ("24000", 24000), ("24 000 so'm", 24000), ("24.000", 24000), ("24ming", 24000), ("0", 0), ("1 200 000", 1200000),
+    ("24000.50", None), ("-5", None), ("24 000 berdi", None), ("", None),
+])
+def test_sums_as_people_type_them(text, amount):
+    assert parse_money(text) == amount
+
+
+async def test_paid_order_asks_no_cash(courier, backend):
+    backend.routes[("GET", ORDER)] = order("ON_THE_WAY", True, payment_method="CLICK")
+    backend.routes[("POST", f"{ORDER}complete/")] = {"order": order("DELIVERED", True), "verification": {"distance_m": None}}
+    calls = await courier.tap(f"ord:deliver:{OID}")
+    assert "izoh yozing" in texts(calls) and "o'zgartirish" not in " ".join(b.text for b in buttons(calls))
+    await courier.say("✅ Izohsiz yakunlash")
+    assert "cash_amount" not in sent_form(backend)
+
+
+async def test_delivery_with_location_and_photo_when_required(courier, backend):
+    backend.routes[("GET", "/config/")] = config(photo=True, location=True)
     backend.routes[("POST", f"{ORDER}complete/")] = {"order": order("DELIVERED", True), "verification": {"distance_m": 12}}
     calls = await courier.tap(f"ord:deliver:{OID}")
     assert buttons(calls)[0].request_location
     assert "tugmasini bosing" in texts(await courier.say("yetkazdim"))
     assert "tugmasini bosing" in texts(await courier.send(location=POINT, **FORWARD))
-    assert "rasmga olib" in texts(await courier.send(location=POINT))
+    assert "Qancha oldingiz" in texts(await courier.send(location=POINT))
+    assert "rasmga olib" in texts(await courier.say("35000"))
     assert "qabul qilinmaydi" in texts(await courier.send(photo=PHOTO, **FORWARD))
     calls = await courier.send(photo=PHOTO, caption="Qo'shniga berdim")
     assert "yetkazildi" in texts(calls)
-    sent = backend.requests[-2][2].content
-    for part in (b"jpeg-bytes", b"41.31", b"telegram", b"Qo'shniga berdim"):
-        assert part in sent
+    for part in ("jpeg-bytes", "41.31", "telegram", "Qo'shniga berdim"):
+        assert part in sent_form(backend)
     assert next(c.file_id for c in calls if hasattr(c, "file_id")) == "b"  # the largest size
 
 
 async def test_failed_upload_keeps_the_step_for_another_photo(courier, backend):
+    backend.routes[("GET", "/config/")] = config(photo=True, location=True)
     backend.routes[("POST", f"{ORDER}complete/")] = [(400, "DUPLICATE_PHOTO"), {"order": order("ON_THE_WAY", True), "verification": {"distance_m": 800.4}}]
     await courier.tap(f"ord:deliver:{OID}")
     await courier.send(location=POINT)
+    await courier.say("35000")
     assert "Yangi rasm oling" in texts(await courier.send(photo=PHOTO))
     assert "800 m" in texts(await courier.send(photo=PHOTO))
-
-
-async def test_photo_step_is_skipped_when_not_required(courier, backend):
-    backend.routes |= {
-        ("GET", "/config/"): {"support_phone": "", "delivery_photo_required": False},
-        ("POST", f"{ORDER}complete/"): {"order": order("DELIVERED", True), "verification": {"distance_m": 1}},
-    }
-    await courier.tap(f"ord:deliver:{OID}")
-    assert "yetkazildi" in texts(await courier.send(location=POINT))
 
 
 async def test_delivery_can_be_cancelled(courier, backend):

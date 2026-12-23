@@ -33,6 +33,7 @@ class PublicConfigView(APIView):
             "payment_methods": ["CASH", "CLICK"] if click_available() else ["CASH"],
             "support_phone": s.support_phone,
             "delivery_photo_required": s.delivery_photo_required,
+            "delivery_location_required": s.delivery_location_required,
         })
 
 

@@ -46,6 +46,12 @@ export type CourierOrder = {
   delivery_review: 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED'
   delivered_at: string | null
   created_at: string
+  /** `balance` (below zero is a debt) comes only while this courier is handling the order. `due` is what to ask for. */
+  settlement: { collected: string | null; balance: string | null; due: string }
+  /** What couriers wrote about this customer on earlier deliveries. */
+  customer_notes: { id: string; text: string; courier_name: string; created_at: string }[]
+  /** This order's own note. */
+  courier_note: string
 }
 
 export type Statistics = { delivered: number; failed: number; cash_collected: string; offers_accepted: number; offers_rejected: number; offers_expired: number }
@@ -60,4 +66,4 @@ export type Notification = {
   created_at: string
 }
 
-export type DeliveryResult = { order: CourierOrder; verification: { distance_m: number } }
+export type DeliveryResult = { order: CourierOrder; verification: { distance_m: number | null } }
