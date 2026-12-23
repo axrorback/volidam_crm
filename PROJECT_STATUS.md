@@ -9,7 +9,7 @@ Yangilangan: 2026-12-23
 | 1 | Poydevor | Tayyor |
 | 2 | Akkauntlar va Telegram | Tayyor. Haqiqiy bot tokeni bilan hali sinalmagan |
 | 3 | Katalog va buyurtma | Tayyor |
-| 4 | Click to'lovi | Consumer, adapter interfeysi va testlar tayyor. API kontrakti kutilmoqda |
+| 4 | Click to'lovi | Adapter va consumer tayyor API kontraktiga moslandi. Haqiqiy sinov to'lovi kutilmoqda |
 | 5 | Mijoz bildirishnomalari | Tayyor |
 | 6 | Kuryer ish jarayoni | Tayyor |
 | 7 | Admin panel | Tayyor |
@@ -30,7 +30,7 @@ Yangilangan: 2026-12-23
 
 | To'plam | Natija |
 |---|---|
-| Backend | 156 ta test o'tdi (lokal Kafka broker bilan) |
+| Backend | 167 ta test o'tdi, 1 tasi (Kafka broker talab qiladigani) lokal ishlamadi |
 | Botlar | 24 ta test o'tdi |
 | Mini App | 18 ta test o'tdi |
 | Admin panel | 11 ta test o'tdi |
@@ -40,13 +40,12 @@ Sinalmagan: haqiqiy Telegram, haqiqiy Click, sizning Kafka brokeringiz, Eskiz SM
 
 ## Sizdan kerak
 
-1. Click API kontrakti: manzil, autentifikatsiya, javob formati.
-2. `payment.click` eventidagi `order_id` nimani bildiradi: Click API'ning o'z ID'simi yoki biz yuborgan qiymatmi? Consumer ikkalasini ham taniydi.
-3. Kafka SASL yoki TLS talab qilsa, uning parametrlari (`.env` ga yoziladi).
-4. Ikkita bot tokeni, uchta domen va Eskiz hisobi (`.env` ga yoziladi).
+1. Click orqali kichik summada bitta sinov to'lovi. Shundan keyin `CLICK_GATEWAY` yoqiladi.
+2. Kafka SASL yoki TLS talab qilsa, uning parametrlari (`.env` ga yoziladi).
+3. Ikkita bot tokeni, uchta domen uchun DNS yozuvlari va Eskiz hisobi (`.env` ga yoziladi).
 
 ## Keyingi qadamlar
 
-1. Kontrakt kelgach `HttpClickGateway` yozish va kichik summada haqiqiy to'lovni sinash.
+1. Kichik summada haqiqiy Click to'lovini sinash va Click'ni yoqish.
 2. Serverga o'rnatish, Tailscale orqali `check_kafka` ni tekshirish.
 3. Mini App'ni PWA qilish (9-bosqich).

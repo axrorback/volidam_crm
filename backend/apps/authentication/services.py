@@ -19,6 +19,10 @@ from apps.common.logging import mask_phone
 from .models import AppKind, OTPChallenge, RegistrationChallenge, SMSLog, UserSession
 from .sms import get_sms_provider
 
+# Approved template in the Eskiz cabinet. Eskiz rejects any other wording, so
+# get a new text approved there before changing even one character here.
+OTP_SMS_TEXT = "volidam.co.uz saytida ro'yxatdan o'tishni tasdiqlash uchun tasdiqlash kodi: {code}. Kodni hech kimga bermang."
+
 logger = logging.getLogger(__name__)
 
 
@@ -92,7 +96,7 @@ def request_otp(phone: str, app: str, ip: str | None = None) -> dict:
     if deliverable and not fixed:
         provider = get_sms_provider()
         log = SMSLog.objects.create(phone_masked=mask_phone(phone), provider=provider.name)
-        message = f"Volidam: tasdiqlash kodi {code}. Hech kimga bermang."
+        message = OTP_SMS_TEXT.format(code=code)
         result = provider.send(phone, message)
         log.status = SMSLog.Status.SENT if result.ok else SMSLog.Status.FAILED
         log.provider_message_id = result.provider_message_id

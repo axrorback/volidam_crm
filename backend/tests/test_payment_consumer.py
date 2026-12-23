@@ -103,8 +103,27 @@ def test_paid_event_confirms_payment_and_order(order, payment):
 
 
 @pytest.mark.django_db
-def test_volidam_order_uuid_is_accepted_as_order_id(order, payment):
-    assert apply_paid_event(parse(paid_event(payment, order_id=str(order.pk)))) == Outcome.PAID
+def test_event_as_the_click_api_really_sends_it(order, payment):
+    """Lowercase status, and an order_id that Volidam has never seen."""
+    event = parse(paid_event(payment, order_status="paid", paid_at="2026-12-22T12:00:00.123456+05:00"))
+    assert apply_paid_event(event) == Outcome.PAID
+    payment.refresh_from_db()
+    assert payment.provider_order_id == event.order_id and event.order_account == str(order.pk)
+
+
+@pytest.mark.django_db
+def test_payments_of_other_projects_are_skipped(payment):
+    consumer = FakeConsumer([FakeMessage(paid_event()), FakeMessage(paid_event(payment), 1)])
+    drain(consumer)
+    payment.refresh_from_db()
+    assert payment.status == "PAID" and consumer.committed == 2 and not DeadLetterEvent.objects.exists()
+
+
+@pytest.mark.django_db
+def test_second_payment_for_a_paid_order_alerts_staff(payment, admin_user):
+    drain(FakeConsumer([FakeMessage(paid_event(payment)), FakeMessage(paid_event(payment, order_id="another-click-payment"), 1)]))
+    assert DeadLetterEvent.objects.get().envelope["code"] == "PAID_TWICE"
+    assert Notification.objects.filter(user=admin_user, type="payment.dead_letter").count() == 1
 
 
 @pytest.mark.django_db
@@ -117,8 +136,7 @@ def test_repeated_event_changes_nothing(payment):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(("override", "code"), [
-    ({"amount_uzs": "1"}, "AMOUNT_MISMATCH"), ({"order_id": "unknown"}, "ORDER_NOT_FOUND"),
-    ({"order_id": "3f0d5f0e-6c0b-4c38-9a53-0a5f6d0c1c11"}, "ORDER_NOT_FOUND"), ({"provider": "payme"}, "UNSUPPORTED_PROVIDER"),
+    ({"amount_uzs": "1"}, "AMOUNT_MISMATCH"), ({"order_account": "3f0d5f0e-6c0b-4c38-9a53-0a5f6d0c1c11"}, "ORDER_NOT_FOUND"), ({"provider": "payme"}, "UNSUPPORTED_PROVIDER"),
 ])
 def test_bad_event_is_dead_lettered_and_does_not_block_the_topic(order, payment, admin_user, override, code):
     consumer = FakeConsumer([FakeMessage(paid_event(payment, **override), 0), FakeMessage(paid_event(payment), 1)])

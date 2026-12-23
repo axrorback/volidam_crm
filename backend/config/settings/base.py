@@ -333,8 +333,7 @@ ESKIZ_BASE_URL = env("ESKIZ_BASE_URL", default="https://notify.eskiz.uz/api")
 # (integrations/click_api). Results arrive only on the payment.click topic.
 CLICK_GATEWAY = env("CLICK_GATEWAY", default="integrations.click_api.gateways.UnconfiguredClickGateway")
 CLICK_RETURN_URL = env("CLICK_RETURN_URL", default="")
-# Fixed account identifier, if the contract asks for one. Empty = send the order UUID.
-CLICK_EXTERNAL_SERVICE_ID = env("CLICK_EXTERNAL_SERVICE_ID", default="")
+CLICK_API_CREATE_URL = env("CLICK_API_CREATE_URL", default="")
 
 # --------------------------------------------------------------------------
 # Telegram

@@ -25,6 +25,8 @@ class InvalidPaymentEvent(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class PaymentPaidEvent:
+    """``order_id`` is the Click API's own id. ``order_account`` is the id we sent: the Volidam order UUID."""
+
     order_id: str
     order_account: str
     amount_uzs: Decimal
@@ -57,7 +59,7 @@ def parse(data: dict) -> PaymentPaidEvent:
         raise InvalidPaymentEvent("UNSUPPORTED_PROVIDER", f"Unsupported provider: {data['provider']!r}")
     if data["event"] != EVENT_PAID:
         raise InvalidPaymentEvent("UNSUPPORTED_EVENT", f"Unsupported event: {data['event']!r}")
-    if data["order_status"] != STATUS_PAID:
+    if data["order_status"].upper() != STATUS_PAID:  # the Click API really sends "paid"
         raise InvalidPaymentEvent("STATUS_MISMATCH", f"order_status is {data['order_status']!r}, expected 'PAID'")
     order_id = data["order_id"].strip()
     if not order_id or len(order_id) > 64:

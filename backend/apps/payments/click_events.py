@@ -33,6 +33,7 @@ class Outcome(StrEnum):
     PAID = "paid"
     DUPLICATE = "duplicate"
     REFUND_PENDING = "refund_pending"
+    NOT_OURS = "not_ours"
 
 
 def handle_message(msg: Message) -> None:
@@ -41,7 +42,7 @@ def handle_message(msg: Message) -> None:
         event = parse(decode(msg.value()))
     except InvalidPaymentEvent as exc:
         raise PermanentError(exc.code, str(exc)) from exc
-    context = {"order_id": event.order_id, "event_id": str(event.event_id), **coordinates(msg)}
+    context = {"order_id": event.order_id, "order_account": event.order_account, "event_id": str(event.event_id), **coordinates(msg)}
     outcome = apply_paid_event(event)
     logger.info("payment.click event processed: %s", outcome, extra=context)
 
@@ -71,25 +72,23 @@ def _store_dead_letter(data: dict, raw: str, where: dict, code: str, error: str)
     )
 
 
-def _find_payment_id(event: PaymentPaidEvent) -> uuid.UUID | None:
-    """``order_id`` is the id issued by the Click API; the Volidam order UUID is accepted too."""
-    payments = Payment.objects.filter(method=PaymentMethod.CLICK)
-    found = payments.filter(provider_order_id=event.order_id).values_list("pk", flat=True).first()
-    if found:
-        return found
+def _volidam_order_id(event: PaymentPaidEvent) -> uuid.UUID | None:
+    """The order UUID we sent as ``external_service_id``. ``None`` for payments of the owner's other projects."""
     try:
-        order_uuid = uuid.UUID(event.order_id)
+        return uuid.UUID(event.order_account)
     except ValueError:
         return None
-    return payments.filter(order_id=order_uuid, is_active=True).values_list("pk", flat=True).first()
 
 
 def apply_paid_event(event: PaymentPaidEvent) -> Outcome:
     from apps.orders.services import confirm_after_payment
 
-    payment_id = _find_payment_id(event)
+    order_id = _volidam_order_id(event)
+    if order_id is None:
+        return Outcome.NOT_OURS
+    payment_id = Payment.objects.filter(method=PaymentMethod.CLICK, order_id=order_id).values_list("pk", flat=True).first()
     if payment_id is None:
-        raise PermanentError("ORDER_NOT_FOUND", f"No Click payment for order_id {event.order_id}")
+        raise PermanentError("ORDER_NOT_FOUND", f"No Click payment for order_account {event.order_account}")
 
     with transaction.atomic():
         # Same lock order as cancellation and cash collection: order first, then payment.
@@ -100,13 +99,17 @@ def apply_paid_event(event: PaymentPaidEvent) -> Outcome:
         if event.amount_uzs != payment.amount:
             raise PermanentError("AMOUNT_MISMATCH", f"Expected {payment.amount}, received {event.amount_uzs}")
         _, first_time = ProcessedEvent.objects.get_or_create(consumer=CONSUMER, event_id=event.event_id)
-        if not first_time or payment.status in (PaymentStatus.PAID, PaymentStatus.REFUND_PENDING, PaymentStatus.REFUNDED):
+        if not first_time:
             return Outcome.DUPLICATE
+        if payment.status in (PaymentStatus.PAID, PaymentStatus.REFUND_PENDING, PaymentStatus.REFUNDED):
+            # A new Click payment for an order that is already paid. Staff must return the extra money.
+            raise PermanentError("PAID_TWICE", f"{order.order_number} was already paid by {payment.provider_order_id}")
 
         was_cancelled = payment.status == PaymentStatus.CANCELLED or order.is_final
         payment.paid_at = event.paid_at
+        payment.provider_order_id = event.order_id
         data = {"order_id": event.order_id, "order_account": event.order_account, "amount_uzs": str(event.amount_uzs)}
-        set_payment_status(payment, PaymentStatus.PAID, "click.paid", data=data, fields=["paid_at"])
+        set_payment_status(payment, PaymentStatus.PAID, "click.paid", data=data, fields=["paid_at", "provider_order_id"])
         if was_cancelled:
             _money_for_closed_order(payment)
             return Outcome.REFUND_PENDING

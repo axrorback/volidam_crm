@@ -96,7 +96,7 @@ def _click_response(payment: Payment) -> dict:
 def _create_click_payment(payment: Payment, order: Order) -> None:
     request = PaymentRequest(
         amount=payment.amount, return_url=settings.CLICK_RETURN_URL,
-        external_service_id=settings.CLICK_EXTERNAL_SERVICE_ID or str(order.pk),
+        external_service_id=str(order.pk),  # comes back as order_account in the paid event
     )
     try:
         session = get_gateway().create_payment(request)
@@ -107,11 +107,10 @@ def _create_click_payment(payment: Payment, order: Order) -> None:
         PaymentEvent.objects.create(payment=payment, event="click.create_failed", data={"error": type(exc).__name__})
         raise ServiceError("Click is temporarily unavailable.", "CLICK_UNAVAILABLE", status_code=503) from exc
     payment.external_service_id = request.external_service_id
-    payment.provider_order_id = session.provider_order_id
     payment.payment_url = session.payment_url
     payment.provider_response = session.raw
-    payment.save(update_fields=["external_service_id", "provider_order_id", "payment_url", "provider_response", "updated_at"])
-    PaymentEvent.objects.create(payment=payment, event="click.created", data={"provider_order_id": session.provider_order_id})
+    payment.save(update_fields=["external_service_id", "payment_url", "provider_response", "updated_at"])
+    PaymentEvent.objects.create(payment=payment, event="click.created")
 
 
 # ---------------------------------------------------------------------------
