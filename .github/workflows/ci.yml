@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5
+        env: { POSTGRES_USER: volidam, POSTGRES_PASSWORD: volidam, POSTGRES_DB: volidam }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U volidam" --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
+      # Disposable broker for the consumer tests. CI never contacts the real one.
+      kafka:
+        image: apache/kafka:4.1.1
+        ports: ["9092:9092"]
+    env:
+      DATABASE_URL: postgis://volidam:volidam@localhost:5432/volidam
+      REDIS_URL: redis://localhost:6379/0
+      KAFKA_TEST_BOOTSTRAP_SERVERS: localhost:9092
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gdal-bin
+      - uses: astral-sh/setup-uv@v7
+        with: { working-directory: backend }
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run python manage.py check
+      - name: Migrations are complete
+        run: uv run python manage.py makemigrations --check --dry-run
+      - run: uv run pytest -n auto
+
+  bots:
+    name: Bots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: bots
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with: { working-directory: bots }
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run pytest
+
+  web:
+    name: Web (${{ matrix.app }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [frontend, admin]
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  integration:
+    name: Docker build and integration
+    needs: [backend, bots, web]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Caddy configuration
+        run: >
+          docker run --rm -v "$PWD/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro"
+          -e API_DOMAIN=api.test -e MINI_APP_DOMAIN=app.test -e ADMIN_DOMAIN=admin.test -e ACME_EMAIL=ci@api.test
+          caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile
+      - name: Cash and Click orders through the real containers
+        run: e2e/run.sh

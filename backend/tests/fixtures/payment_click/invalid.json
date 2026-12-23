@@ -1,0 +1,14 @@
+[
+  {"why": "missing field", "code": "INVALID_SCHEMA", "remove": ["paid_at"]},
+  {"why": "wrong type", "code": "INVALID_SCHEMA", "set": {"order_account": 5}},
+  {"why": "empty order id", "code": "INVALID_SCHEMA", "set": {"order_id": " "}},
+  {"why": "other provider", "code": "UNSUPPORTED_PROVIDER", "set": {"provider": "payme"}},
+  {"why": "other event", "code": "UNSUPPORTED_EVENT", "set": {"event": "payment.created"}},
+  {"why": "contradicting status", "code": "STATUS_MISMATCH", "set": {"order_status": "CANCELLED"}},
+  {"why": "amount is text", "code": "INVALID_AMOUNT", "set": {"amount_uzs": "ming"}},
+  {"why": "amount is NaN", "code": "INVALID_AMOUNT", "set": {"amount_uzs": "NaN"}},
+  {"why": "negative amount", "code": "INVALID_AMOUNT", "set": {"amount_uzs": "-1000"}},
+  {"why": "amount is a boolean", "code": "INVALID_AMOUNT", "set": {"amount_uzs": true}},
+  {"why": "bad date", "code": "INVALID_SCHEMA", "set": {"paid_at": "kecha"}},
+  {"why": "date without offset", "code": "INVALID_SCHEMA", "set": {"paid_at": "2026-12-22T12:00:00"}}
+]
