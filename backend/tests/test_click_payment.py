@@ -4,12 +4,13 @@ from datetime import timedelta
 from decimal import Decimal
 
 import pytest
+import requests
 from django.utils import timezone
 
 from apps.orders.models import Order, OrderStatus
 from apps.payments.models import PaymentEvent
-from integrations.click_api import PaymentRequest
-from integrations.click_api.gateways import StubClickGateway
+from integrations.click_api import GatewayError, GatewayNotConfigured, GatewayUnavailable, PaymentRequest
+from integrations.click_api.gateways import HttpClickGateway, StubClickGateway
 
 from .conftest import add_to_cart, checkout, client_for, pay_with_click, place_order
 
@@ -32,12 +33,7 @@ def test_checkout_creates_payment_and_stores_the_response(click_order):
     assert click_order.status == OrderStatus.PENDING_PAYMENT and payment.status == "PENDING"
     request = StubClickGateway.requests[0]
     assert request.amount == payment.amount == Decimal("35000") and request.external_service_id == str(click_order.pk)
-    assert payment.payment_url and payment.provider_order_id == payment.provider_response["order_id"]
-
-
-def test_configured_account_identifier_is_used(customer, address, product, sys_settings, settings):
-    settings.CLICK_EXTERNAL_SERVICE_ID = "Shohijahon"
-    assert place_order(customer, address, product, method="CLICK").payments.get().external_service_id == "Shohijahon"
+    assert payment.payment_url == payment.provider_response["payment_link"] and payment.provider_order_id is None
 
 
 def test_reopening_the_payment_reuses_the_same_url(click_order, customer):
@@ -89,3 +85,65 @@ def test_cancelling_a_paid_order_waits_for_a_manual_refund(click_order, customer
     assert client_for(customer).post(refund, {}, format="json").status_code == 403
     r = client_for(admin_user).post(refund, {"manual": True, "reason": "test"}, format="json")
     assert r.json()["data"]["status"] == "REFUNDED"
+
+
+# --- the owner's API over HTTP -------------------------------------------------
+
+REQUEST = PaymentRequest(Decimal("35000.00"), "https://t.me/volidam_bot", "0b9d1a52-0000-4000-8000-000000000001")
+LINK = "https://my.click.uz/services/pay?service_id=1&amount=35000"
+
+
+class FakeResponse:
+    def __init__(self, status_code, body):
+        self.status_code, self.body = status_code, body
+
+    def json(self):
+        if isinstance(self.body, Exception):
+            raise self.body
+        return self.body
+
+
+@pytest.fixture
+def http(settings, monkeypatch):
+    settings.CLICK_API_CREATE_URL = "https://pay.example.uz/api/orders/create/"
+    calls = []
+
+    def answer(result):
+        def post(url, **kwargs):
+            calls.append((url, kwargs))
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        monkeypatch.setattr("integrations.click_api.gateways.requests.post", post)
+        return calls
+
+    return answer
+
+
+def test_http_gateway_sends_the_contract_and_reads_the_link(http):
+    calls = http(FakeResponse(201, {"success": True, "payment_link": LINK}))
+    assert HttpClickGateway().create_payment(REQUEST).payment_url == LINK
+    [(url, kwargs)] = calls
+    assert url == "https://pay.example.uz/api/orders/create/"
+    assert kwargs["json"] == {"amount": 35000, "return_url": "https://t.me/volidam_bot", "external_service_id": REQUEST.external_service_id}
+    assert "headers" not in kwargs and kwargs["timeout"]
+
+
+@pytest.mark.parametrize(("result", "error"), [
+    (requests.ConnectionError(), GatewayUnavailable), (requests.Timeout(), GatewayUnavailable), (FakeResponse(502, {}), GatewayUnavailable),
+    (FakeResponse(400, {"amount": ["invalid"]}), GatewayError), (FakeResponse(201, ValueError()), GatewayError), (FakeResponse(201, []), GatewayError),
+    (FakeResponse(201, {"success": True, "payment_link": None}), GatewayError), (FakeResponse(201, {"success": False, "payment_link": LINK}), GatewayError),
+    (FakeResponse(201, {"success": True, "payment_link": "javascript:alert(1)"}), GatewayError),
+])
+def test_http_gateway_failures_become_gateway_errors(http, result, error):
+    http(result)
+    with pytest.raises(error):
+        HttpClickGateway().create_payment(REQUEST)
+
+
+def test_http_gateway_without_a_url_hides_click(settings, api):
+    settings.CLICK_GATEWAY = "integrations.click_api.gateways.HttpClickGateway"
+    assert api.get("/api/v1/config/").json()["data"]["payment_methods"] == ["CASH"]
+    with pytest.raises(GatewayNotConfigured):
+        HttpClickGateway().create_payment(REQUEST)

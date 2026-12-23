@@ -17,7 +17,8 @@ Suv buyurtma qilish va yetkazib berish platformasi: ikkita Telegram bot, mijozla
 ## Serverda ishga tushirish
 
 ```bash
-cp .env.example .env     # to'ldiring: domenlar, bot tokenlari, Kafka manzili, Eskiz
+scripts/make_env.sh      # .env yaratadi va maxfiy kalitlarni o'zi hosil qiladi
+nano .env                # skript ko'rsatgan qatorlarni to'ldiring
 docker compose build
 docker compose run --rm payment-consumer python manage.py check_kafka
 docker compose up -d

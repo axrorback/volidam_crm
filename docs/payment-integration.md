@@ -16,22 +16,32 @@ Volidam does not implement Click. The owner's ready-made API creates the payment
 sequenceDiagram
   Mini App->>Backend: checkout (CLICK)
   Backend->>Click API: create_payment (adapter)
-  Click API-->>Backend: payment URL, order_id
+  Click API-->>Backend: payment link
   Backend-->>Mini App: payment URL, order is PENDING_PAYMENT
   Click API->>Kafka: payment.click (payment.paid)
   Kafka->>payment-consumer: event
   payment-consumer->>Backend DB: payment PAID, order CONFIRMED
 ```
 
-### Connecting the real API
+### The contract
 
-The contract is not known yet, so the default gateway (`UnconfiguredClickGateway`) hides Click from customers. When the contract arrives:
+`POST CLICK_API_CREATE_URL`, JSON, no authentication:
 
-1. Add `HttpClickGateway(ClickPaymentGateway)` to `backend/integrations/click_api/gateways.py`. Read its URL and credentials from environment variables.
-2. Return a `PaymentSession` with the payment URL and the API's own order ID (`provider_order_id`). The consumer finds the payment by that ID, or by Volidam's order UUID.
-3. Set `CLICK_GATEWAY=integrations.click_api.gateways.HttpClickGateway`.
+```json
+{"amount": 35000, "return_url": "https://t.me/...", "external_service_id": "<Volidam order UUID>"}
+```
 
-Nothing else changes. `StubClickGateway` is for tests; production settings refuse to start with it.
+Answer: `201 {"success": true, "payment_link": "https://my.click.uz/..."}`.
+
+The answer has no ID. The paid event carries our `external_service_id` as `order_account`, and that is how the consumer finds the order. The event's `order_id` is the Click API's own ID; it is stored on the payment. `order_status` arrives in lowercase.
+
+### Switching Click on
+
+1. Set `CLICK_API_CREATE_URL` and `CLICK_RETURN_URL` in `.env`.
+2. Make one real payment of a small amount and check that the event reaches `payment-consumer`.
+3. Set `CLICK_GATEWAY=integrations.click_api.gateways.HttpClickGateway` and run `docker compose up -d`.
+
+Until step 3 customers see only cash. `StubClickGateway` is for tests; production settings refuse to start with it.
 
 ### The consumer
 
@@ -43,6 +53,8 @@ Nothing else changes. `StubClickGateway` is for tests; production settings refus
 | Same event again | Nothing. Events are recognised by an ID derived from their content |
 | Bad JSON, wrong format, unknown order or wrong amount | Saved as a dead letter. The topic is not blocked |
 | Database down | Nothing is committed. The process restarts and reads the message again |
+| `order_account` is not a UUID | Skipped: the topic also carries the owner's other projects |
+| A second payment for a paid order | Dead letter `PAID_TWICE`, admins are alerted to return the money |
 | Consumer was down | It continues from its last committed offset |
 | Paid after the order was cancelled or expired | Payment `REFUND_PENDING`, admins are alerted |
 

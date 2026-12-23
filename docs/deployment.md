@@ -14,8 +14,8 @@ Single-server production deployment with Docker Compose and Caddy (automatic HTT
 
 ```bash
 git clone https://github.com/axrorback/volidam_crm.git && cd volidam_crm
-cp .env.example .env && chmod 600 .env
-# Fill in .env. Generate secrets with: python3 -c "import secrets;print(secrets.token_urlsafe(64))"
+scripts/make_env.sh           # creates .env and generates the secrets
+nano .env                     # fill in what the script lists
 mkdir -p secrets && chmod 700 secrets
 
 docker compose build

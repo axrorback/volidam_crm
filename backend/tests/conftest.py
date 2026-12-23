@@ -169,7 +169,7 @@ def paid_event(payment=None, **overrides) -> dict:
     """The owner's sample payment.click event, addressed to ``payment``."""
     data = json.loads((PAYMENT_FIXTURES / "paid.json").read_text())
     if payment is not None:
-        data |= {"order_id": payment.provider_order_id, "order_account": payment.external_service_id, "amount_uzs": f"{payment.amount:.0f}"}
+        data |= {"order_id": str(uuid.uuid5(payment.pk, "click")), "order_account": payment.external_service_id, "amount_uzs": f"{payment.amount:.0f}"}
     return data | overrides
 
 

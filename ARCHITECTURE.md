@@ -37,7 +37,7 @@ Kafka bu yerda yo'q. U sizning shaxsiy brokeringiz va serverdagi Tailscale orqal
 
 ## Asosiy qarorlar
 
-**Click adapter ortida.** `integrations/click_api/base.py` dagi `ClickPaymentGateway` interfeysi bor, HTTP adapter esa yo'q: kontrakt berilmagan, taxmin qilinmagan. Kontrakt kelgach bitta klass qo'shiladi. Ungacha mijozlarga Click ko'rinmaydi.
+**Click adapter ortida.** `integrations/click_api/base.py` dagi `ClickPaymentGateway` interfeysini `HttpClickGateway` bajaradi: u sizning tayyor API'ngizdan to'lov havolasini oladi. Buyurtma UUID'si `external_service_id` bo'lib ketadi va eventda `order_account` bo'lib qaytadi. Sinov to'lovi o'tmaguncha Click `.env` da o'chiq turadi.
 
 **To'lovni faqat Kafka tasdiqlaydi.** Redirect yoki Mini App buyurtmani to'langan qila olmaydi. Event va buyurtma bitta tranzaksiyada saqlanadi, offset shundan keyin tasdiqlanadi. Takroriy event ikkinchi marta ta'sir qilmaydi, buzuq event `DeadLetterEvent` ga tushadi va navbatni to'smaydi. Batafsil: [docs/payment-integration.md](docs/payment-integration.md).
 

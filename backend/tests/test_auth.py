@@ -2,6 +2,7 @@ import pytest
 
 from apps.accounts.models import Role, User
 from apps.authentication.models import OTPChallenge, UserSession
+from apps.authentication.services import OTP_SMS_TEXT
 from apps.authentication.sms import InMemorySMSProvider
 
 from .conftest import client_for
@@ -11,7 +12,13 @@ PHONE = "+998901234567"
 
 
 def _code():
-    return InMemorySMSProvider.outbox[-1][1].split("kodi ")[1].split(".")[0]
+    return InMemorySMSProvider.outbox[-1][1].split("kodi: ")[1].split(".")[0]
+
+
+def test_otp_sms_matches_the_template_approved_by_eskiz():
+    assert OTP_SMS_TEXT.format(code="690431") == (
+        "volidam.co.uz saytida ro'yxatdan o'tishni tasdiqlash uchun tasdiqlash kodi: 690431. Kodni hech kimga bermang."
+    )
 
 
 def _register(api, phone=PHONE):
@@ -34,7 +41,7 @@ def test_customer_registration_flow(api):
     assert user.role == Role.CUSTOMER and user.addresses.get().is_default
     # OTP is stored hashed, never in plain text
     ch = OTPChallenge.objects.get(phone=PHONE)
-    assert InMemorySMSProvider.outbox[-1][1].split("kodi ")[1][:6] not in ch.code_hash
+    assert InMemorySMSProvider.outbox[-1][1].split("kodi: ")[1][:6] not in ch.code_hash
 
 
 def test_phone_normalization(api):

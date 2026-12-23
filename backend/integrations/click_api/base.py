@@ -28,7 +28,6 @@ class PaymentSession:
     """What the external API returned for a created payment."""
 
     payment_url: str
-    provider_order_id: str | None = None
     raw: dict = field(default_factory=dict)
 
 

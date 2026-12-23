@@ -132,8 +132,8 @@ def click() -> None:
     created = order(app, "CLICK")
     assert created["status"] == "PENDING_PAYMENT", created["status"]
     event = {
-        "event": "payment.paid", "provider": "click", "order_id": created["click"]["payment_url"].rsplit("/", 1)[1],
-        "order_account": created["id"], "amount_uzs": str(round(float(created["total_amount"]))), "order_status": "PAID",
+        "event": "payment.paid", "provider": "click", "order_id": str(uuid.uuid4()),
+        "order_account": created["id"], "amount_uzs": str(round(float(created["total_amount"]))), "order_status": "paid",
         "paid_at": datetime.now(UTC).isoformat(),
     }
     producer = Producer({"bootstrap.servers": os.environ["KAFKA_BOOTSTRAP_SERVERS"]})
