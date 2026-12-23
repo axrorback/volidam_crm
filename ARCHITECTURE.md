@@ -29,7 +29,7 @@ flowchart LR
 | `payment-consumer` | Faqat `payment.click` topic'ini o'qiydi |
 | `customer-bot`, `courier-bot` | aiogram botlari. Har biridan bitta nusxa |
 | `frontend`, `admin` | Statik SPA fayllar |
-| `caddy` | TLS sertifikatlar, domenlar, xavfsizlik sarlavhalari |
+| `caddy` | TLS sertifikatlar, domenlar, xavfsizlik sarlavhalari. Serverda nginx bo'lsa, TLS nginx'da qoladi (`docker-compose.nginx.yml`) |
 | `postgres`, `redis` | Doimiy volume bilan |
 | `migrate` | Har `up` da migratsiyalarni bajarib, to'xtaydi |
 

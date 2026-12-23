@@ -1,0 +1,11 @@
+# For servers where nginx already owns ports 80 and 443. In .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.nginx.yml
+# nginx handles TLS (infra/nginx/volidam.conf) and passes requests to Caddy on a
+# local port. Caddy keeps the routing and security headers, without certificates.
+services:
+  caddy:
+    environment:
+      SITE_SCHEME: http
+      TRUSTED_PROXIES: private_ranges
+    ports: !override
+      - "127.0.0.1:${VOLIDAM_HTTP_PORT:-8088}:80"
