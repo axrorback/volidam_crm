@@ -30,6 +30,24 @@ docker compose exec backend python manage.py create_staff --phone +998XXXXXXXXX 
 
 Then in the admin panel: Settings (delivery fee, thresholds, support phone), Inventory → warehouse with its location, Products, Couriers. Couriers can sign in to the courier bot only after an admin created them.
 
+### Server that already runs nginx
+
+Two programs cannot both listen on port 80, so nginx keeps ports 80 and 443 and passes the three domains to Volidam on `127.0.0.1:8088`.
+
+```bash
+echo 'COMPOSE_FILE=docker-compose.yml:docker-compose.nginx.yml' >> .env
+docker compose up -d
+curl -I -H 'Host: volidam.co.uz' http://127.0.0.1:8088/      # must print 200
+
+sudo cp infra/nginx/volidam.conf /etc/nginx/sites-available/volidam
+sudo ln -s /etc/nginx/sites-available/volidam /etc/nginx/sites-enabled/volidam
+sudo nginx -t && sudo systemctl reload nginx
+sudo apt install -y certbot python3-certbot-nginx
+sudo certbot --nginx -d volidam.co.uz -d api.volidam.co.uz -d admin.volidam.co.uz
+```
+
+The DNS records must exist before `certbot` runs. If port 8088 is taken, set `VOLIDAM_HTTP_PORT` in `.env` and change `proxy_pass` to match.
+
 ### Kafka over Tailscale
 
 Containers reach the tailnet through the host: Docker forwards their traffic and masquerades it behind the host's Tailscale address. If `check_kafka` fails:

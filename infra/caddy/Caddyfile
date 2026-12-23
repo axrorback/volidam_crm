@@ -1,5 +1,10 @@
+# Behind another proxy (docker-compose.nginx.yml) SITE_SCHEME is http and
+# TRUSTED_PROXIES lets that proxy report the client address and scheme.
 {
 	email {$ACME_EMAIL}
+	servers {
+		trusted_proxies static {$TRUSTED_PROXIES:127.0.0.1/32}
+	}
 	# Structured access logs without query strings (WebSocket ?token= must never be logged).
 	log {
 		format json
@@ -19,7 +24,6 @@
 (backend) {
 	# WebSockets are proxied transparently by reverse_proxy.
 	reverse_proxy backend:8000 {
-		header_up X-Forwarded-Proto {scheme}
 		# Only the bot containers may use these, over the internal network.
 		header_up -X-Bot-Secret
 		header_up -X-Telegram-User
@@ -44,7 +48,7 @@
 }
 
 # Public API.
-{$API_DOMAIN} {
+{$SITE_SCHEME:https}://{$API_DOMAIN} {
 	import security_headers
 	header X-Frame-Options "DENY"
 	import logging
@@ -70,7 +74,7 @@
 
 # Customer Mini App. Telegram Web shows it inside a frame, so framing is limited
 # to Telegram instead of forbidden.
-{$MINI_APP_DOMAIN} {
+{$SITE_SCHEME:https}://{$MINI_APP_DOMAIN} {
 	import security_headers
 	import logging
 	encode zstd gzip
@@ -89,7 +93,7 @@
 
 # Admin / operator dashboard (SPA) on its own origin; API and WS are proxied
 # so the browser talks to a single origin.
-{$ADMIN_DOMAIN} {
+{$SITE_SCHEME:https}://{$ADMIN_DOMAIN} {
 	import security_headers
 	header X-Frame-Options "DENY"
 	import logging
