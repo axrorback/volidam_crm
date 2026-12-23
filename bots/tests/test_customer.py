@@ -56,6 +56,14 @@ async def test_someone_elses_contact_is_refused(customer, backend):
     assert not backend.called("POST", REQUEST)
 
 
+@pytest.mark.parametrize(("error", "text"), [((403, "WRONG_APPLICATION"), "xodim yoki kuryer"), ((503, "SMS_NOT_SENT"), "SMS yuborib bo'lmadi")])
+async def test_no_code_is_promised_when_none_was_sent(customer, backend, error, text):
+    backend.routes |= {("GET", SESSION): {"linked": False}, ("POST", REQUEST): error}
+    await customer.say("/start")
+    answer = texts(await customer.send(contact=CONTACT))
+    assert text in answer and "kod yubordik" not in answer
+
+
 async def test_wrong_code_keeps_the_step_and_offers_help(customer, backend):
     await reach_code_step(customer, backend)
     backend.routes[("POST", VERIFY)] = [(400, "INVALID_OTP"), (400, "OTP_EXPIRED"), {"status": "linked", "user": ALI}]

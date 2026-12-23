@@ -254,6 +254,6 @@ def _fallback_router() -> Router:
 def courier_routers() -> list[Router]:
     texts = OnboardingTexts(
         welcome="🚚 <b>Volidam kuryer boti</b>\n\nKirish uchun administratorga bergan telefon raqamingizni ulashing.",
-        code_sent="Raqamingiz kuryerlar ro'yxatida bo'lsa, SMS orqali kod keladi. Kodni shu yerga yozing.\n\nKod kelmasa, administratorga murojaat qiling.",
+        code_sent="SMS orqali kod yubordik. Kodni shu yerga yozing.",
     )
     return [onboarding_router(texts, show_home), _shift_router(), _delivery_router(), _orders_router(), _location_router(), _fallback_router()]

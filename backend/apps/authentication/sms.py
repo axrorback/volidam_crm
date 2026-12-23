@@ -6,6 +6,7 @@ Providers must never log the message body because it contains the OTP.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 
 import requests
@@ -54,6 +55,15 @@ class InMemorySMSProvider(BaseSMSProvider):
         return SMSResult(ok=True, provider_message_id=f"mem-{len(self.outbox)}")
 
 
+def _reason(resp: requests.Response) -> str:
+    """Eskiz's own explanation, with digits hidden in case it quotes the message."""
+    try:
+        message = resp.json().get("message", "")
+    except (ValueError, AttributeError):
+        return ""
+    return re.sub(r"\d", "*", str(message))[:200]
+
+
 class EskizSMSProvider(BaseSMSProvider):
     """Eskiz.uz SMS gateway (https://documenter.getpostman.com/view/663428/RzfmES4z).
 
@@ -91,8 +101,10 @@ class EskizSMSProvider(BaseSMSProvider):
                     continue
                 break
             if resp.status_code >= 400:
-                return SMSResult(ok=False, error=f"HTTP {resp.status_code}")
+                return SMSResult(ok=False, error=f"HTTP {resp.status_code} {_reason(resp)}".strip())
             return SMSResult(ok=True, provider_message_id=str(resp.json().get("id", "")))
+        except requests.HTTPError as exc:  # only the login raises it
+            return SMSResult(ok=False, error=f"login: HTTP {exc.response.status_code}")
         except (requests.RequestException, KeyError, ValueError) as exc:
             return SMSResult(ok=False, error=type(exc).__name__)
 
