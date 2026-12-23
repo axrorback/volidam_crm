@@ -90,3 +90,12 @@ async def test_rejects_foreign_browser_origin(customer, settings):
     comm = WebsocketCommunicator(_app(), f"/ws/notifications/?token={await _token(customer)}", headers=[(b"origin", b"https://evil.example")])
     connected, _ = await comm.connect()
     assert not connected
+
+
+async def test_courier_app_connects_from_the_mini_app_domain(courier, settings):
+    """The browser sends the page's origin, and the token goes in the subprotocol to stay out of URLs and logs."""
+    protocol = f"bearer.{await _token(courier)}"
+    comm = WebsocketCommunicator(_app(), "/ws/courier/", headers=[(b"origin", settings.MINI_APP_URL.encode())], subprotocols=[protocol])
+    assert await comm.connect() == (True, protocol)
+    assert (await comm.receive_json_from())["type"] == "offers.snapshot"
+    await comm.disconnect()

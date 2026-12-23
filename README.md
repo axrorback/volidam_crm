@@ -1,12 +1,12 @@
 # Volidam
 
-Suv buyurtma qilish va yetkazib berish platformasi: ikkita Telegram bot, mijozlar uchun Mini App va admin panel.
+Suv buyurtma qilish va yetkazib berish platformasi: ikkita Telegram bot, mijoz va kuryer uchun Mini App hamda admin panel.
 
 | Papka | Nima bor |
 |---|---|
 | [`backend/`](backend) | Django API, Celery, WebSocket, to'lov consumer'i |
 | [`bots/`](bots) | Mijoz va kuryer botlari (aiogram) |
-| [`frontend/`](frontend) | Mijoz Mini App'i (React, TypeScript) |
+| [`frontend/`](frontend) | Mijoz va kuryer Mini App'lari (React, TypeScript) |
 | [`admin/`](admin) | Admin va operator paneli (React, TypeScript) |
 | [`e2e/`](e2e) | Konteynerlar ustidan to'liq oqim testi |
 | [`docs/`](docs) | Texnik hujjatlar (inglizcha) |

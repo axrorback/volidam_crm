@@ -111,4 +111,5 @@ export type Config = {
   min_order_amount: string
   payment_methods: PaymentMethod[]
   support_phone: string
+  delivery_photo_required: boolean
 }

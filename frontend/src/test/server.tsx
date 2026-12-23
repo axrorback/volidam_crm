@@ -1,5 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { vi } from 'vitest'
 
@@ -40,7 +41,7 @@ export class FakeServer {
   orders: Order[] = []
   config: Config = {
     delivery_fee: '10000.00', free_delivery_threshold: '100000.00', min_order_amount: '0.00',
-    payment_methods: ['CASH', 'CLICK'], support_phone: '',
+    payment_methods: ['CASH', 'CLICK'], support_phone: '', delivery_photo_required: true,
   }
   click: { payment_url: string } | { error: string } = { payment_url: 'https://pay.example/1' }
   calls: Call[] = []
@@ -125,7 +126,12 @@ export class FakeServer {
 }
 
 export function openApp(path = '/', { server = new FakeServer(), initData = 'signed' } = {}) {
-  vi.stubGlobal('fetch', server.fetch)
+  return { ...renderApp(<App />, path, server.fetch, initData), server }
+}
+
+/** Renders either Mini App inside a fake Telegram. */
+export function renderApp(app: ReactNode, path: string, fetch: typeof FakeServer.prototype.fetch, initData = 'signed') {
+  vi.stubGlobal('fetch', fetch)
   const openLink = vi.fn<(url: string) => void>()
   window.Telegram = {
     WebApp: {
@@ -138,9 +144,9 @@ export function openApp(path = '/', { server = new FakeServer(), initData = 'sig
   const view = render(
     <QueryClientProvider client={createQueryClient()}>
       <ToastProvider>
-        <MemoryRouter initialEntries={[path]}><App /></MemoryRouter>
+        <MemoryRouter initialEntries={[path]}>{app}</MemoryRouter>
       </ToastProvider>
     </QueryClientProvider>,
   )
-  return { ...view, server, openLink }
+  return { ...view, openLink }
 }

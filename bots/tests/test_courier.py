@@ -8,7 +8,7 @@ from aiogram.types import Location
 from volidam_bots.core.api import VolidamApi
 from volidam_bots.courier.live_location import MAX_SILENCE, LiveLocations
 
-from .conftest import buttons, texts
+from .conftest import APP_URL, buttons, texts
 
 OID = "3f0d5f0e-6c0b-4c38-9a53-0a5f6d0c1c11"
 ORDER = f"/courier/orders/{OID}/"
@@ -157,3 +157,9 @@ async def test_statistics(courier, backend):
     backend.routes[("GET", "/courier/statistics/")] = {"delivered": 7, "failed": 1, "cash_collected": "120000"}
     text = texts(await courier.say("📊 Statistika"))
     assert "120 000 so'm" in text and "4.80" in text
+
+
+async def test_start_offers_the_app(courier, backend):
+    backend.routes[("GET", "/bot/session/")] = {"linked": True, "user": {"full_name": "Jasur"}}
+    calls = await courier.say("/start")
+    assert [b.web_app.url for b in buttons(calls) if getattr(b, "web_app", None)] == [APP_URL]

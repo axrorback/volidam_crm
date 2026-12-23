@@ -1,7 +1,7 @@
 import asyncio
 
 from aiogram.fsm.storage.redis import RedisStorage
-from aiogram.types import BotCommand
+from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
 
 from ..core.api import VolidamApi
 from ..core.config import BotConfig
@@ -15,12 +15,14 @@ async def main(config: BotConfig) -> None:
     bot = build_bot(config.token)
     storage = RedisStorage.from_url(config.redis_url, state_ttl=86400, data_ttl=86400)
     live = LiveLocations(api, storage.redis)
-    dp = build_dispatcher(api, storage, *courier_routers(), live=live)
+    dp = build_dispatcher(api, storage, *courier_routers(config.mini_app_url), live=live)
     await bot.delete_webhook()  # polling gets nothing while an old webhook is set
     await bot.set_my_commands([
         BotCommand(command="start", description="Bosh sahifa"), BotCommand(command="orders", description="Faol buyurtmalar"),
         BotCommand(command="help", description="Yordam"),
     ])
+    if config.mini_app_url:
+        await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Ilova", web_app=WebAppInfo(url=config.mini_app_url)))
     refresher = asyncio.create_task(live.run())
     try:
         await dp.start_polling(bot)

@@ -4,11 +4,11 @@ from aiogram import Bot, F, Router
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 
 from ..core.api import UserApi
 from ..core.format import h, money
-from ..core.onboarding import OnboardingTexts, onboarding_router
+from ..core.onboarding import OnboardingTexts, ShowHome, onboarding_router
 from ..core.runtime import replace, set_buttons
 from . import views
 from .live_location import LiveLocations
@@ -29,11 +29,21 @@ async def show_order(message: Message, order: dict) -> None:
     await message.answer(text, reply_markup=keyboard)
 
 
-async def show_home(message: Message, api: UserApi, user: dict) -> None:
-    me = await api.get("/courier/profile/")
-    text = f"Assalomu alaykum, <b>{h(user['full_name'])}</b>! 👋\n\n"
-    text += f"🟢 Siz ishdasiz. Faol buyurtmalar: <b>{me['active_orders']}</b>" if me["is_online"] else "Buyurtma olish uchun ishni boshlang."
-    await message.answer(text, reply_markup=views.menu(me["is_online"]))
+def _show_home(app_url: str) -> ShowHome:
+    async def show_home(message: Message, api: UserApi, user: dict) -> None:
+        me = await api.get("/courier/profile/")
+        text = f"Assalomu alaykum, <b>{h(user['full_name'])}</b>! 👋\n\n"
+        text += f"🟢 Siz ishdasiz. Faol buyurtmalar: <b>{me['active_orders']}</b>" if me["is_online"] else "Buyurtma olish uchun ishni boshlang."
+        await message.answer(text, reply_markup=views.menu(me["is_online"]))
+        if app_url:
+            # An inline button, not a reply-keyboard one: only inline and menu buttons pass signed initData.
+            button = InlineKeyboardButton(text="📱 Ilovani ochish", web_app=WebAppInfo(url=app_url))
+            await message.answer(
+                "Buyurtmalar, xarita va natijalar ilovada. Xabarlar shu yerga ham keladi.",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[button]]),
+            )
+
+    return show_home
 
 
 def _shift_router() -> Router:
@@ -251,9 +261,10 @@ def _fallback_router() -> Router:
     return router
 
 
-def courier_routers() -> list[Router]:
+def courier_routers(app_url: str = "") -> list[Router]:
+    """``app_url`` may be empty in development; then the app button is left out."""
     texts = OnboardingTexts(
         welcome="🚚 <b>Volidam kuryer boti</b>\n\nKirish uchun administratorga bergan telefon raqamingizni ulashing.",
         code_sent="SMS orqali kod yubordik. Kodni shu yerga yozing.",
     )
-    return [onboarding_router(texts, show_home), _shift_router(), _delivery_router(), _orders_router(), _location_router(), _fallback_router()]
+    return [onboarding_router(texts, _show_home(app_url)), _shift_router(), _delivery_router(), _orders_router(), _location_router(), _fallback_router()]

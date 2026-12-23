@@ -11,7 +11,7 @@ Yangilangan: 2026-12-23
 | 3 | Katalog va buyurtma | Tayyor |
 | 4 | Click to'lovi | Adapter va consumer tayyor API kontraktiga moslandi. Haqiqiy sinov to'lovi kutilmoqda |
 | 5 | Mijoz bildirishnomalari | Tayyor |
-| 6 | Kuryer ish jarayoni | Tayyor |
+| 6 | Kuryer ish jarayoni | Tayyor: bot va web ilova |
 | 7 | Admin panel | Tayyor |
 | 8 | Go servislar | Boshlanmagan. Taqsimlash va joylashuv hozir Django ichida ishlaydi |
 | 9 | Mini App va PWA | Mini App tayyor. PWA boshlanmagan |
@@ -24,15 +24,16 @@ Yangilangan: 2026-12-23
 - Mijoz boti: ro'yxatdan o'tish (OTP), buyurtma holati, bildirishnomalar, baholash.
 - Mini App: katalog, qidiruv, savat, xaritadan yoki GPS orqali manzil, naqd va Click, kuryer xaritada, bekor qilish, baholash, oxirgi buyurtmani takrorlash.
 - Kuryer boti: smena, taklifni qabul qilish, jonli joylashuv, naqd pulni qayd etish, rasm bilan yetkazish.
+- Kuryer web ilovasi (`/courier/`): smena, taklif va sanoq, xarita, bosqichma-bosqich yetkazish, natijalar, xabarlar. Xabarlar WSS va bot orqali keladi.
 - Admin panel: baholar sahifasi, yordam telefoni, rasm majburiyligi sozlamasi.
 
 ## Test natijalari
 
 | To'plam | Natija |
 |---|---|
-| Backend | 167 ta test o'tdi, 1 tasi (Kafka broker talab qiladigani) lokal ishlamadi |
-| Botlar | 24 ta test o'tdi |
-| Mini App | 18 ta test o'tdi |
+| Backend | 181 ta test o'tdi, 1 tasi (Kafka broker talab qiladigani) lokal ishlamadi |
+| Botlar | 27 ta test o'tdi |
+| Mini App (mijoz va kuryer) | 36 ta test o'tdi |
 | Admin panel | 11 ta test o'tdi |
 | To'liq oqim | Naqd buyurtma yetkazildi va baholandi. Click eventi consumer o'chiq paytda ikki marta yuborildi, yongach bir marta qo'llandi |
 

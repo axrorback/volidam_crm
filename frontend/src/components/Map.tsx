@@ -70,3 +70,40 @@ export default function TrackingMap({ destination, courier }: { destination: Poi
     </div>
   )
 }
+
+export type Stop = Point & { id: string; title: string }
+
+/** Refits when the places change or the position first appears, not on every step. */
+function FitStops({ stops, me }: { stops: Point[]; me: Point | null }) {
+  const map = useMap()
+  const shown = useRef('')
+  useEffect(() => {
+    const key = [Boolean(me), ...stops.map((p) => `${p.latitude},${p.longitude}`)].join(' ')
+    if (shown.current === key) return
+    shown.current = key
+    const points = (me ? [me, ...stops] : stops).map(latLng)
+    if (points.length > 1) map.fitBounds(L.latLngBounds(points), { padding: [40, 50], maxZoom: 16 })
+    else if (points.length) map.setView(points[0], 15)
+  }, [map, stops, me])
+  return null
+}
+
+/** The courier's own position and the places to go. */
+export function StopsMap({ stops, me, onOpen, className = 'h-56' }: {
+  stops: Stop[]; me: Point | null; onOpen?: (id: string) => void; className?: string
+}) {
+  const start = me ?? stops[0]
+  if (!start) return null
+  return (
+    <div className={`isolate overflow-hidden rounded-2xl ${className}`}>
+      <MapContainer center={latLng(start)} zoom={15} zoomControl={false} scrollWheelZoom={false}>
+        <TileLayer url={TILES} attribution={ATTRIBUTION} />
+        {stops.map((stop) => (
+          <Marker key={stop.id} position={latLng(stop)} icon={pinIcon} title={stop.title} eventHandlers={onOpen && { click: () => onOpen(stop.id) }} />
+        ))}
+        {me && <Marker position={latLng(me)} icon={truckIcon} title="Siz" />}
+        <FitStops stops={stops} me={me} />
+      </MapContainer>
+    </div>
+  )
+}

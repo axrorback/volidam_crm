@@ -47,6 +47,8 @@ Kafka bu yerda yo'q. U sizning shaxsiy brokeringiz va serverdagi Tailscale orqal
 
 **Outbox.** Muhim o'zgarish va uning eventi bitta tranzaksiyada yoziladi, bildirishnoma keyin ketadi. Volidamning o'z eventlari hozir ilova ichida ishlanadi; `KAFKA_ENABLED=true` ularni ham Kafka'ga o'tkazadi.
 
+**Kuryer ilovasi va boti bir xil ishlaydi.** Ikkalasi bitta API'dan foydalanadi. Ilovaga xabar WebSocket (`/ws/courier/`) orqali, botga Telegram orqali keladi va ikkalasi ham bazadagi bitta yozuvdan chiqadi. Ulanish uzilsa, ilova qayta ulanib holatni HTTP orqali yangilaydi. Ilova yopiq paytda joylashuvni faqat botdagi jonli joylashuv beradi.
+
 **Hozircha Go servis yo'q.** Kuryer taqsimlash va joylashuv Django ichida ishlaydi (`apps/dispatch`, `apps/tracking`). Rejadagi 8-bosqichda, yuklama o'lchangach, shu ikki modul ajratiladi.
 
 ## Kod tuzilishi

@@ -12,6 +12,12 @@
 	handle /assets/* {
 		file_server
 	}
+	redir /courier /courier/ permanent
+	handle /courier/* {
+		header Cache-Control "no-cache"
+		try_files {path} /courier/index.html
+		file_server
+	}
 	handle {
 		header Cache-Control "no-cache"
 		try_files {path} /index.html

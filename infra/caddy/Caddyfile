@@ -72,14 +72,17 @@
 	}
 }
 
-# Customer Mini App. Telegram Web shows it inside a frame, so framing is limited
+# Mini Apps: the customer's at /, the courier's at /courier/. Telegram Web shows it inside a frame, so framing is limited
 # to Telegram instead of forbidden.
 {$SITE_SCHEME:https}://{$MINI_APP_DOMAIN} {
 	import security_headers
 	import logging
 	encode zstd gzip
-	header Content-Security-Policy "default-src 'self'; script-src 'self' https://telegram.org; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors https://web.telegram.org https://*.telegram.org"
+	header Content-Security-Policy "default-src 'self'; script-src 'self' https://telegram.org; img-src 'self' data: blob: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://{$MINI_APP_DOMAIN}; frame-ancestors https://web.telegram.org https://*.telegram.org"
 	handle /api/* {
+		import backend
+	}
+	handle /ws/courier/ {
 		import backend
 	}
 	handle_path /media/* {
