@@ -195,7 +195,13 @@ def admin_assign(order_id, courier_user_id, admin: User, comment: str = "") -> O
             previous = order.courier_id
             order.courier = None
             transition(order, S.READY_FOR_DISPATCH, admin, f"Reassigned by admin. {comment}".strip(), extra_fields=["courier"])
+            from apps.notifications.services import notify_user
+
             realtime.send_on_commit(realtime.courier_group(previous), "order.unassigned", {"order_id": str(order.id), "order_number": order.order_number})
+            notify_user(
+                previous, "Buyurtma boshqa kuryerga berildi", f"{order.order_number} endi sizda emas.",
+                type_="courier.order_unassigned", data={"order_id": str(order.id)},
+            )
         elif order.status in (S.CONFIRMED, S.PREPARING):
             transition(order, S.READY_FOR_DISPATCH, admin, "Ready (manual assignment)")
         elif order.status != S.READY_FOR_DISPATCH:

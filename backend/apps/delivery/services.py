@@ -18,6 +18,7 @@ from apps.common.geo import haversine_m, make_point
 from apps.common.models import SystemSettings
 from apps.couriers.models import CourierProfile
 from apps.events.outbox import emit_event
+from apps.notifications.services import notify_user
 from apps.orders.models import DeliveryReview, Order, OrderStatus, PaymentStatus
 from apps.orders.services import transition
 
@@ -139,6 +140,7 @@ def review_proof(proof_id, admin, approve: bool, comment: str = "") -> DeliveryP
         if proof.review_status != ReviewStatus.PENDING:
             raise Conflict("This proof is not awaiting review.", "NOT_PENDING_REVIEW")
         order = Order.objects.select_for_update().get(pk=proof.order_id)
+        data = {"order_id": str(order.id)}
         proof.review_status = ReviewStatus.APPROVED if approve else ReviewStatus.REJECTED
         proof.reviewed_by = admin
         proof.reviewed_at = timezone.now()
@@ -148,11 +150,17 @@ def review_proof(proof_id, admin, approve: bool, comment: str = "") -> DeliveryP
         order.save(update_fields=["delivery_review", "updated_at"])
         if approve:
             _finish_delivery(order, admin, f"Delivery approved after review. {comment}".strip())
+            notify_user(order.courier_id, "Yetkazish tasdiqlandi", f"{order.order_number} qabul qilindi.", type_="courier.proof_approved", data=data)
         else:
             # Courier must provide new evidence (or report a failed delivery).
             order.delivery_review = DeliveryReview.NONE
             order.save(update_fields=["delivery_review", "updated_at"])
-            realtime.send_on_commit(realtime.courier_group(order.courier_id), "delivery.proof_rejected", {"order_id": str(order.id), "comment": comment})
+            realtime.send_on_commit(realtime.courier_group(order.courier_id), "delivery.proof_rejected", {**data, "comment": comment})
+            reason = f" Izoh: {comment}" if comment else ""
+            notify_user(
+                order.courier_id, "Yetkazish tasdiqlanmadi", f"{order.order_number} bo'yicha rasm va joylashuvni qayta yuboring.{reason}",
+                type_="courier.proof_rejected", data=data,
+            )
         from apps.audit.services import audit
 
         audit(admin, "delivery.proof_reviewed", proof, metadata={"approved": approve, "comment": comment})

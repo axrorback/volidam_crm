@@ -239,7 +239,13 @@ def cancel_order(order_id, actor, reason: str = "") -> Order:
 
         cancel_offers_for_order(order)
         if previous_courier:
+            from apps.notifications.services import notify_user
+
             realtime.send_on_commit(realtime.courier_group(previous_courier), "order.cancelled", {"order_id": str(order.id), "order_number": order.order_number})
+            notify_user(
+                previous_courier, "Buyurtma bekor qilindi", f"{order.order_number} endi yetkazilmaydi.",
+                type_="courier.order_cancelled", data={"order_id": str(order.id)},
+            )
         emit_event("order.cancelled", aggregate_type="order", aggregate_id=order.id, payload={"order_id": str(order.id), "order_number": order.order_number, "reason": reason})
     return order
 

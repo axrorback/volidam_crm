@@ -156,6 +156,6 @@ def store():
 
 @pytest.fixture
 def courier(backend, store):
-    return _chat(backend, courier_routers(), live=lambda api: LiveLocations(api, store))
+    return _chat(backend, courier_routers(APP_URL), live=lambda api: LiveLocations(api, store))
 
 

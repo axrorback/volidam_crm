@@ -16,4 +16,4 @@ uv run pytest && uv run ruff check .
 | `API_SECRET` | `CUSTOMER_BOT_API_SECRET` or `COURIER_BOT_API_SECRET` of the backend |
 | `API_URL` | Backend base URL, ending in `/api/v1` |
 | `REDIS_URL` | Conversation state and live locations |
-| `MINI_APP_URL` | HTTPS address of the Mini App (customer bot only) |
+| `MINI_APP_URL` | HTTPS address of the bot's Mini App (`/` for customers, `/courier/` for couriers) |

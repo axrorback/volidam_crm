@@ -8,6 +8,7 @@ type LocationManager = {
   isInited: boolean
   isLocationAvailable: boolean
   init(cb?: () => void): void
+  openSettings(): void
   getLocation(cb: (data: { latitude: number; longitude: number; horizontal_accuracy?: number } | null) => void): void
 }
 type WebApp = {
@@ -72,6 +73,11 @@ export function openExternal(url: string) {
   else window.open(url, '_blank', 'noopener')
 }
 
+/** Telegram's own location permission page for this bot. Must be called from a tap. */
+export function openLocationSettings() {
+  if (supports('8.0')) webApp()?.LocationManager?.openSettings()
+}
+
 export type Position = { latitude: number; longitude: number; accuracy: number | null }
 
 function browserPosition(): Promise<Position> {
@@ -80,7 +86,7 @@ function browserPosition(): Promise<Position> {
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => resolve({ latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy }),
       reject,
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 5_000 },
     )
   })
 }

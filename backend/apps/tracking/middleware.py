@@ -39,12 +39,9 @@ class JWTAuthMiddleware(BaseMiddleware):
         if qs.get("token"):
             token = qs["token"][0]
         else:
-            for name, value in scope.get("headers", []):
-                if name == b"sec-websocket-protocol":
-                    for proto in value.decode().split(","):
-                        proto = proto.strip()
-                        if proto.startswith("bearer."):
-                            token = proto[len("bearer."):]
+            for proto in scope.get("subprotocols") or []:
+                if proto.startswith("bearer."):
+                    token = proto[len("bearer."):]
         scope["user"] = await _user_from_token(token) if token else AnonymousUser()
         return await super().__call__(scope, receive, send)
 

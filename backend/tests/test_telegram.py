@@ -4,15 +4,20 @@ from urllib.parse import urlencode
 
 import pytest
 from django.db import transaction
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.models import User
 from apps.authentication.models import SMSLog
 from apps.authentication.sms import InMemorySMSProvider, SMSResult
+from apps.common.geo import make_point
 from apps.couriers.services import set_authorization
+from apps.delivery.models import DeliveryProof
+from apps.delivery.services import review_proof
 from apps.dispatch.engine import run_dispatch
-from apps.dispatch.services import accept_offer, expire_offers
+from apps.dispatch.services import accept_offer, admin_assign, expire_offers
 from apps.notifications.models import Notification
+from apps.orders.services import cancel_order
 from apps.telegram_accounts.client import InMemoryTelegramClient, TelegramBlocked, TelegramRetry
 from apps.telegram_accounts.init_data import InvalidInitData, sign, validate
 from apps.telegram_accounts.models import TelegramAccount, TelegramDelivery
@@ -233,6 +238,47 @@ def test_offer_reaches_the_courier_and_closes(customer, address, product, courie
     assert [(chat, "boshqa kuryerga" in text) for _, chat, _, text in InMemoryTelegramClient.EDITED] == [(702, True)]
     DispatchOffer.objects.update(status="PENDING", expires_at="2020-01-01T00:00:00Z")
     assert expire_offers() == 2
+
+
+def test_courier_hears_about_orders_he_lost_and_reviewed_proofs(customer, address, product, courier, admin_user, django_capture_on_commit_callbacks):
+    capture = django_capture_on_commit_callbacks
+    second = make_courier(admin_user, "+998971000002", location=(41.3161, 69.2861))
+    link(courier, "courier", 701)
+    order = place_order(customer, address, product)
+    accept_offer(run_dispatch(order.id)[0].id, courier)
+    SENT.clear()
+    with capture(execute=True):
+        admin_assign(order.id, second.pk, admin_user)
+    assert "boshqa kuryerga berildi" in SENT[0][1].text and order.order_number in SENT[0][1].text
+    with capture(execute=True):
+        admin_assign(order.id, courier.pk, admin_user)
+    SENT.clear()
+    with capture(execute=True):
+        cancel_order(order.id, admin_user, "Mijoz so'radi")
+    assert "bekor qilindi" in texts("courier")[0]
+    [[button]] = SENT[0][1].reply_markup["inline_keyboard"]
+    assert button["web_app"]["url"] == "https://app.example.uz/courier/"
+    assert list(courier.notifications.values_list("type", flat=True))[:1] == ["courier.order_cancelled"]
+
+
+@pytest.mark.parametrize(("approve", "text"), [(True, "Yetkazish tasdiqlandi"), (False, "qayta yuboring. Izoh: Rasm xira")])
+def test_courier_is_told_the_result_of_a_review(customer, address, product, courier, admin_user, django_capture_on_commit_callbacks, approve, text):
+    link(courier, "courier", 701)
+    order = place_order(customer, address, product)
+    accept_offer(run_dispatch(order.id)[0].id, courier)
+    c = client_for(courier)
+    for step in ("pickup", "start"):
+        c.post(f"/api/v1/courier/orders/{order.id}/{step}/")
+    c.post(f"/api/v1/courier/orders/{order.id}/cash-collected/", {"amount": str(order.total_amount)}, format="json")
+    point = make_point(41.40, 69.40)
+    proof = DeliveryProof.objects.create(
+        order=order, courier=courier, captured_location=point, captured_at=timezone.now(), distance_m=9000, result="CRITICAL", review_status="PENDING",
+    )
+    SENT.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        review_proof(proof.id, admin_user, approve, "" if approve else "Rasm xira")
+    assert text in texts("courier")[0]
+    assert SENT[0][1].reply_markup["inline_keyboard"][0][0]["web_app"]["url"].endswith(f"/courier/orders/{order.id}")
 
 
 # --- rating ------------------------------------------------------------------------

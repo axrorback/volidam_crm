@@ -13,8 +13,11 @@ from apps.orders.models import TRACKABLE_COURIER_STATUSES, Order, PaymentMethod
 
 Rendered = tuple[str, dict | None]
 
-# In-app only: these happen seconds apart from a message the customer already gets.
-SILENT_TYPES = frozenset({"order.confirmed", "order.preparing", "order.picked_up"})
+COURIER_APP = "/courier"
+# In-app only: these happen seconds apart from a message the person already gets.
+SILENT_TYPES = frozenset({"order.confirmed", "order.preparing", "order.picked_up", "courier.assigned"})
+# The courier still has these orders, so the button opens the order itself.
+COURIER_ORDER_TYPES = frozenset({"courier.proof_approved", "courier.proof_rejected"})
 
 
 def money(value) -> str:
@@ -93,7 +96,11 @@ def render(n: Notification) -> Rendered | None:
     if renderer:
         order = Order.objects.select_related("courier").filter(pk=n.data.get("order_id")).first()
         return renderer(order, n) if order else None
-    return f"<b>{escape(n.title)}</b>\n\n{escape(n.body)}", None
+    button = None
+    if n.type.startswith("courier."):
+        path = f"/orders/{n.data['order_id']}" if n.type in COURIER_ORDER_TYPES else "/"
+        button = _open_button("📱 Ilovani ochish", COURIER_APP + path)
+    return f"<b>{escape(n.title)}</b>\n\n{escape(n.body)}", button
 
 
 def render_offer(payload: dict) -> Rendered:
@@ -110,6 +117,8 @@ def render_offer(payload: dict) -> Rendered:
     lines.append(f"⏱ Javob berish muddati: {expires:%H:%M:%S} gacha")
     oid = payload["offer_id"]
     keyboard = [[{"text": "✅ Qabul qilish", "callback_data": f"offer:a:{oid}"}, {"text": "✖️ Rad etish", "callback_data": f"offer:r:{oid}"}]]
+    if app := _open_button("📱 Ilovada ko'rish", f"{COURIER_APP}/"):
+        keyboard += app["inline_keyboard"]
     return "\n".join(lines), {"inline_keyboard": keyboard}
 
 

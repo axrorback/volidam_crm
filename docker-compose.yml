@@ -148,6 +148,7 @@ services:
       API_SECRET: ${COURIER_BOT_API_SECRET}
       API_URL: http://backend:8000/api/v1
       REDIS_URL: redis://redis:6379/2
+      MINI_APP_URL: https://${MINI_APP_DOMAIN}/courier/
 
   # Customer Mini App.
   frontend:

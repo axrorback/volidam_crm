@@ -36,6 +36,7 @@ via_nginx() {
 domain() { sed -n "s/^$1=//p" .env; }
 via_nginx "$(domain API_DOMAIN)" /api/v1/config/
 via_nginx "$(domain MINI_APP_DOMAIN)" /
+via_nginx "$(domain MINI_APP_DOMAIN)" /courier/orders/x
 via_nginx "$(domain MINI_APP_DOMAIN)" /api/v1/config/
 via_nginx "$(domain ADMIN_DOMAIN)" /
 
