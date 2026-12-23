@@ -23,7 +23,7 @@ from apps.authentication.services import revoke_sessions
 from apps.catalog.models import Category, Product, ProductImage
 from apps.catalog.selectors import products_with_availability
 from apps.catalog.serializers import AdminCategorySerializer, AdminProductSerializer, ProductImageUploadSerializer
-from apps.common.exceptions import Conflict, NotFound
+from apps.common.exceptions import Conflict, Forbidden, NotFound
 from apps.common.models import SystemSettings
 from apps.common.permissions import IsAdmin, IsOperator
 from apps.couriers import services as courier_services
@@ -39,11 +39,13 @@ from apps.inventory.models import Stock, StockMovement, Warehouse
 from apps.inventory.serializers import StockMovementSerializer, StockOperationSerializer, StockSerializer, WarehouseSerializer
 from apps.notifications.models import Broadcast
 from apps.notifications.serializers import BroadcastSerializer
+from apps.notifications.services import notify_user
 from apps.orders import services as order_services
 from apps.orders.models import Order, OrderStatus
 from apps.orders.serializers import CancelSerializer
-from apps.payments.models import Payment
-from apps.payments.serializers import AdminPaymentSerializer
+from apps.payments.balance import adjust_balance, balance_annotation, balance_summary
+from apps.payments.models import BalanceEntry, Payment
+from apps.payments.serializers import AdminPaymentSerializer, BalanceAdjustmentSerializer, BalanceEntrySerializer
 from apps.ratings.models import Rating
 from apps.ratings.serializers import AdminRatingSerializer
 
@@ -73,14 +75,19 @@ class CustomerAdminViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, Adm
     permission_classes = [IsOperator]
     search_fields = ["phone", "full_name"]
     filterset_fields = ["is_active"]
-    ordering_fields = ["date_joined", "order_count", "total_spent"]
+    ordering_fields = ["date_joined", "order_count", "total_spent", "balance"]
     ordering = ["-date_joined"]
 
     def get_queryset(self):
-        return User.objects.filter(role=Role.CUSTOMER).annotate(
+        qs = User.objects.filter(role=Role.CUSTOMER).annotate(
+            balance=balance_annotation(),
             order_count=Count("orders", distinct=True),
             total_spent=Coalesce(Sum("orders__total_amount", filter=Q(orders__status=OrderStatus.DELIVERED)), 0, output_field=__import__("django.db.models", fromlist=["DecimalField"]).DecimalField()),
         )
+        side = self.request.query_params.get("balance")
+        if side == "debt":
+            return qs.filter(balance__lt=0)
+        return qs.filter(balance__gt=0) if side == "credit" else qs
 
     def get_serializer_class(self):
         return AdminCustomerDetailSerializer if self.action == "retrieve" else AdminCustomerSerializer
@@ -89,6 +96,33 @@ class CustomerAdminViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, Adm
     def orders(self, request, pk=None):
         page = self.paginate_queryset(Order.objects.filter(customer_id=pk).select_related("customer", "courier"))
         return self.get_paginated_response(AdminOrderListSerializer(page, many=True).data)
+
+    @extend_schema(responses=None)
+    @action(detail=False, methods=["get"], url_path="balance-summary")
+    def balance_summary(self, request):
+        return Response(balance_summary())
+
+    @extend_schema(responses=BalanceEntrySerializer(many=True))
+    @action(detail=True, methods=["get"], url_path="balance-entries")
+    def balance_entries(self, request, pk=None):
+        page = self.paginate_queryset(BalanceEntry.objects.filter(customer_id=pk).select_related("order", "actor"))
+        return self.get_paginated_response(BalanceEntrySerializer(page, many=True).data)
+
+    @extend_schema(request=BalanceAdjustmentSerializer, responses=BalanceEntrySerializer)
+    @balance_entries.mapping.post
+    def adjust(self, request, pk=None):
+        """Record money that changed hands outside an order, such as a debt paid by card."""
+        if request.user.role not in Role.admin_roles():
+            raise Forbidden("Administrator access required.")
+        ser = BalanceAdjustmentSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        customer = self.get_object()
+        with transaction.atomic():
+            entry = adjust_balance(customer, actor=request.user, **ser.validated_data)
+            audit(request.user, "customer.balance_adjusted", customer, request=request, metadata={"amount": str(entry.amount), "comment": entry.comment})
+            verb = "qabul qilindi" if entry.amount > 0 else "qaytarildi"
+            notify_user(customer.pk, "Hisobingiz yangilandi", f"{abs(entry.amount):.0f} so'm {verb}. Hozirgi holatni profilingizda ko'rasiz.", type_="balance.adjusted")
+        return Response(BalanceEntrySerializer(entry).data, status=status.HTTP_201_CREATED)
 
     def _set_active(self, request, pk, active: bool):
         if request.user.role not in Role.admin_roles():
@@ -385,8 +419,6 @@ class OrderAdminViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, AdminV
 
     def _require_admin(self, request):
         if request.user.role not in Role.admin_roles():
-            from apps.common.exceptions import Forbidden
-
             raise Forbidden("Administrator access required.")
 
     @extend_schema(request=AssignSerializer)
@@ -424,8 +456,8 @@ class OrderAdminViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, AdminV
 @extend_schema(tags=["admin-payments"])
 class PaymentAdminViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, AdminViewSet):
     serializer_class = AdminPaymentSerializer
-    filterset_fields = ["method", "status"]
-    search_fields = ["order__order_number", "external_service_id", "provider_order_id"]
+    filterset_fields = ["method", "status", "collected_by"]
+    search_fields = ["order__order_number", "order__customer__full_name", "order__customer__phone", "external_service_id", "provider_order_id"]
     ordering = ["-created_at"]
 
     def get_queryset(self):

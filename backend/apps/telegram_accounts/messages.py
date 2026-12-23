@@ -10,6 +10,8 @@ from django.utils import timezone
 
 from apps.notifications.models import Notification
 from apps.orders.models import TRACKABLE_COURIER_STATUSES, Order, PaymentMethod
+from apps.payments.balance import cash_due, customer_balance
+from apps.payments.services import active_payment
 
 Rendered = tuple[str, dict | None]
 
@@ -22,6 +24,12 @@ COURIER_ORDER_TYPES = frozenset({"courier.proof_approved", "courier.proof_reject
 
 def money(value) -> str:
     return f"{Decimal(value):,.0f}".replace(",", " ")
+
+
+def _balance_line(balance: Decimal) -> str:
+    if not balance:
+        return ""
+    return f"Qarzingiz: <b>{money(-balance)} so'm</b>\n" if balance < 0 else f"Ortiqcha to'lovingiz: <b>{money(balance)} so'm</b>\n"
 
 
 def _open_button(text: str, path: str) -> dict | None:
@@ -48,8 +56,10 @@ def _created(order: Order, _) -> Rendered:
             "Holati: To'lov kutilmoqda\n\nTo'lov tushishi bilan buyurtmani kuryerga topshiramiz."
         )
         return text, _open_button("💳 To'lovga o'tish", f"/orders/{order.pk}")
+    balance = customer_balance(order.customer_id)
+    total = f"{_balance_line(balance)}Kuryerga berasiz: <b>{money(cash_due(order.total_amount, balance))} so'm</b>\n" if balance else ""
     text = (
-        f"🛒 <b>Buyurtmangiz qabul qilindi!</b>\n\nBuyurtma ID: <b>{order.order_number}</b>\nSumma: {money(order.total_amount)} so'm (naqd)\n"
+        f"🛒 <b>Buyurtmangiz qabul qilindi!</b>\n\nBuyurtma ID: <b>{order.order_number}</b>\nSumma: {money(order.total_amount)} so'm (naqd)\n{total}"
         "Holati: Qabul qilindi\n\nBuyurtmangiz kuryerga biriktirilishini kuting."
     )
     return text, _order_button(order)
@@ -74,7 +84,10 @@ def _on_the_way(order: Order, _) -> Rendered:
 
 def _delivered(order: Order, _) -> Rendered:
     stars = [{"text": f"{n} ⭐️", "callback_data": f"rate:{n}:{order.pk}"} for n in range(1, 6)]
-    return f"✅ <b>Buyurtmangiz yetkazib berildi!</b>\n\nBuyurtma: <b>{order.order_number}</b>\n\nXizmatimizni baholang:", {"inline_keyboard": [stars]}
+    payment = active_payment(order)
+    paid = f"Summa: {money(order.total_amount)} so'm\nKuryer oldi: {money(payment.collected_amount)} so'm\n" if payment and payment.collected_amount is not None else ""
+    money_lines = paid + _balance_line(customer_balance(order.customer_id))
+    return f"✅ <b>Buyurtmangiz yetkazib berildi!</b>\n\nBuyurtma: <b>{order.order_number}</b>\n{money_lines}\nXizmatimizni baholang:", {"inline_keyboard": [stars]}
 
 
 def _cancelled(order: Order, _) -> Rendered:

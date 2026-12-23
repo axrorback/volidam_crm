@@ -1,4 +1,4 @@
-"""Delivery completion with camera + GPS evidence.
+"""Delivery completion: cash taken, the courier's note and, when the settings ask for them, a photo and GPS evidence.
 
 GPS is treated as evidence with a confidence level, never as absolute proof.
 """
@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 from datetime import timedelta
+from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import F
@@ -21,6 +22,8 @@ from apps.events.outbox import emit_event
 from apps.notifications.services import notify_user
 from apps.orders.models import DeliveryReview, Order, OrderStatus, PaymentStatus
 from apps.orders.services import transition
+from apps.payments.balance import record_order_cash
+from apps.payments.services import active_payment, confirm_cash_collection
 
 from .models import DeliveryProof, ReviewStatus, VerificationResult
 
@@ -54,6 +57,7 @@ def _sha256(file) -> str:
 
 def _finish_delivery(order: Order, actor, comment: str) -> None:
     transition(order, S.DELIVERED, actor, comment)
+    record_order_cash(active_payment(order))
     seconds = int((order.delivered_at - (order.accepted_at or order.created_at)).total_seconds())
     CourierProfile.objects.filter(user_id=order.courier_id).update(
         total_delivered=F("total_delivered") + 1, total_delivery_seconds=F("total_delivery_seconds") + max(seconds, 0)
@@ -64,8 +68,9 @@ def _finish_delivery(order: Order, actor, comment: str) -> None:
     )
 
 
-def complete_delivery(order_id, courier, *, latitude: float, longitude: float, accuracy: float | None,
-                      captured_at, photo=None, note: str = "", capture_source: str = "camera", device_info: dict | None = None) -> DeliveryProof:
+def complete_delivery(order_id, courier, *, cash_amount: Decimal | None = None, latitude: float | None = None, longitude: float | None = None,
+                      accuracy: float | None = None, captured_at=None, photo=None, note: str = "", capture_source: str = "camera",
+                      device_info: dict | None = None) -> DeliveryProof:
     s = SystemSettings.load()
     now = timezone.now()
     if photo is None and s.delivery_photo_required:
@@ -73,17 +78,24 @@ def complete_delivery(order_id, courier, *, latitude: float, longitude: float, a
     # The courier bot accepts only photos sent straight to the chat, never forwarded ones.
     if capture_source not in ("camera", "telegram"):
         raise ServiceError("Delivery proof must be captured with the in-app camera.", "CAMERA_REQUIRED")
+    captured_at = captured_at or now
     if timezone.is_naive(captured_at):
         captured_at = timezone.make_aware(captured_at)
     if captured_at > now + timedelta(seconds=60) or captured_at < now - timedelta(seconds=s.delivery_photo_max_age_seconds):
         raise ServiceError("The photo must be taken just now.", "PHOTO_STALE")
-    try:
-        point = make_point(latitude, longitude)
-    except ValueError as exc:
-        raise ServiceError("Invalid GPS coordinates.", "INVALID_LOCATION") from exc
+    point = None
+    if s.delivery_location_required:
+        if latitude is None or longitude is None:
+            raise ServiceError("The courier's location is required to complete the delivery.", "LOCATION_REQUIRED")
+        try:
+            point = make_point(latitude, longitude)
+        except ValueError as exc:
+            raise ServiceError("Invalid GPS coordinates.", "INVALID_LOCATION") from exc
     digest = _sha256(photo) if photo else ""
 
     with transaction.atomic():
+        if cash_amount is not None:
+            confirm_cash_collection(order_id, courier, cash_amount)
         order = Order.objects.select_for_update().filter(pk=order_id, courier=courier).first()
         if order is None:
             raise NotFound("Order not found.")
@@ -97,13 +109,15 @@ def complete_delivery(order_id, courier, *, latitude: float, longitude: float, a
         if digest and DeliveryProof.objects.filter(photo_sha256=digest).exists():
             raise ServiceError("This photo was already used as delivery proof.", "DUPLICATE_PHOTO")
 
-        dest = order.delivery_location
-        distance = haversine_m(latitude, longitude, dest.y, dest.x)
-        result = classify(distance, accuracy, s)
+        distance, result = None, VerificationResult.NOT_CHECKED
+        if point:
+            dest = order.delivery_location
+            distance = round(haversine_m(latitude, longitude, dest.y, dest.x), 1)
+            result = classify(distance, accuracy, s)
         needs_review = result == VerificationResult.CRITICAL and s.delivery_critical_requires_review
         proof = DeliveryProof(
-            order=order, courier=courier, captured_location=point, gps_accuracy=accuracy, captured_at=captured_at,
-            distance_m=round(distance, 1), result=result, courier_note=note[:500], capture_source=capture_source,
+            order=order, courier=courier, captured_location=point, gps_accuracy=accuracy if point else None, captured_at=captured_at,
+            distance_m=distance, result=result, courier_note=note.strip()[:500], capture_source=capture_source,
             device_info=device_info or {}, photo_sha256=digest,
             review_status=ReviewStatus.PENDING if needs_review else ReviewStatus.NOT_REQUIRED,
         )
@@ -111,7 +125,7 @@ def complete_delivery(order_id, courier, *, latitude: float, longitude: float, a
             proof.photo.save(f"{order.order_number}.jpg", photo, save=False)
         proof.save()
 
-        if result != VerificationResult.VERIFIED:
+        if result not in (VerificationResult.VERIFIED, VerificationResult.NOT_CHECKED):
             order.is_flagged = True
             payload = {
                 "order_id": str(order.id), "order_number": order.order_number, "proof_id": str(proof.id),
@@ -128,7 +142,7 @@ def complete_delivery(order_id, courier, *, latitude: float, longitude: float, a
             order.save(update_fields=["is_flagged", "delivery_review", "updated_at"])
         else:
             order.save(update_fields=["is_flagged", "updated_at"])
-            _finish_delivery(order, courier, f"Delivered ({result}, {proof.distance_m} m)")
+            _finish_delivery(order, courier, f"Delivered ({result}, {distance} m)" if point else "Delivered")
     return proof
 
 

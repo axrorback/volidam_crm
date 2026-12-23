@@ -4,27 +4,34 @@ from apps.accounts.models import Role, User
 from apps.accounts.phone import PhoneNumberField
 from apps.addresses.serializers import AddressSerializer
 from apps.common.models import SystemSettings
+from apps.delivery.selectors import customer_notes
 from apps.orders.models import Order
 from apps.orders.serializers import OrderItemSerializer, OrderStatusHistorySerializer
+from apps.payments.balance import customer_balance
 
 
 class AdminCustomerSerializer(serializers.ModelSerializer):
     order_count = serializers.IntegerField(read_only=True)
     total_spent = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
+    balance = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
 
     class Meta:
         model = User
-        fields = ["id", "phone", "full_name", "is_active", "date_joined", "last_login", "order_count", "total_spent"]
+        fields = ["id", "phone", "full_name", "is_active", "date_joined", "last_login", "order_count", "total_spent", "balance"]
 
 
 class AdminCustomerDetailSerializer(AdminCustomerSerializer):
     addresses = serializers.SerializerMethodField()
+    courier_notes = serializers.SerializerMethodField()
 
     class Meta(AdminCustomerSerializer.Meta):
-        fields = AdminCustomerSerializer.Meta.fields + ["addresses"]
+        fields = AdminCustomerSerializer.Meta.fields + ["addresses", "courier_notes"]
 
     def get_addresses(self, obj):
         return AddressSerializer(obj.addresses.filter(is_deleted=False), many=True).data
+
+    def get_courier_notes(self, obj):
+        return customer_notes(obj.pk, limit=20)
 
 
 class OperatorSerializer(serializers.ModelSerializer):
@@ -62,13 +69,15 @@ class AdminOrderDetailSerializer(AdminOrderListSerializer):
     payments = serializers.SerializerMethodField()
     delivery_proofs = serializers.SerializerMethodField()
     offers = serializers.SerializerMethodField()
+    customer_balance = serializers.SerializerMethodField()
+    customer_notes = serializers.SerializerMethodField()
 
     class Meta(AdminOrderListSerializer.Meta):
         fields = AdminOrderListSerializer.Meta.fields + [
             "subtotal", "discount", "delivery_fee", "total_volume_liters", "delivery_address", "destination",
             "checkout_distance_m", "address_confirmed_at", "notes", "warehouse", "warehouse_name", "items", "history",
             "payments", "delivery_proofs", "offers", "accepted_at", "picked_up_at", "cancelled_at", "cancel_reason",
-            "failure_reason", "dispatch_attempts",
+            "failure_reason", "dispatch_attempts", "customer_balance", "customer_notes",
         ]
 
     def get_destination(self, obj):
@@ -83,6 +92,12 @@ class AdminOrderDetailSerializer(AdminOrderListSerializer):
         from apps.delivery.serializers import DeliveryProofSerializer
 
         return DeliveryProofSerializer(obj.delivery_proofs.select_related("courier", "order"), many=True).data
+
+    def get_customer_balance(self, obj) -> str:
+        return str(customer_balance(obj.customer_id))
+
+    def get_customer_notes(self, obj):
+        return customer_notes(obj.customer_id, exclude_order=obj.pk)
 
     def get_offers(self, obj):
         return [

@@ -2,7 +2,9 @@ from rest_framework import serializers
 
 from apps.accounts.phone import PhoneNumberField
 from apps.common.geo import point_to_dict
-from apps.orders.models import Order
+from apps.delivery.selectors import customer_notes
+from apps.orders.models import TRACKABLE_COURIER_STATUSES, Order, PaymentMethod, PaymentStatus
+from apps.payments.balance import cash_due, customer_balance
 
 from .models import CourierProfile, CourierShift
 
@@ -82,6 +84,9 @@ class CourierOrderSerializer(serializers.ModelSerializer):
     items = serializers.SerializerMethodField()
     destination = serializers.SerializerMethodField()
     warehouse = serializers.SerializerMethodField()
+    settlement = serializers.SerializerMethodField()
+    customer_notes = serializers.SerializerMethodField()
+    courier_note = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
@@ -89,6 +94,7 @@ class CourierOrderSerializer(serializers.ModelSerializer):
             "id", "order_number", "status", "customer", "delivery_address", "destination", "warehouse", "items",
             "total_amount", "currency", "payment_method", "payment_status", "notes", "total_volume_liters",
             "delivery_review", "accepted_at", "picked_up_at", "delivered_at", "created_at",
+            "settlement", "customer_notes", "courier_note",
         ]
 
     def get_customer(self, obj):
@@ -98,6 +104,23 @@ class CourierOrderSerializer(serializers.ModelSerializer):
         if obj.status in COURIER_CONTACT_STATUSES:
             data["phone"] = obj.customer.phone
         return data
+
+    def get_settlement(self, obj):
+        """Cash for this order. The balance is private, so it is shown only while the courier handles the order."""
+        payment = next((p for p in obj.payments.all() if p.is_active), None)
+        balance = customer_balance(obj.customer_id) if obj.status in TRACKABLE_COURIER_STATUSES else None
+        unpaid = obj.payment_method == PaymentMethod.CASH and obj.payment_status != PaymentStatus.PAID
+        return {
+            "collected": str(payment.collected_amount) if payment and payment.collected_amount is not None else None,
+            "balance": str(balance) if balance is not None else None,
+            "due": str(cash_due(obj.total_amount, balance or 0)) if unpaid else "0.00",
+        }
+
+    def get_customer_notes(self, obj):
+        return customer_notes(obj.customer_id, exclude_order=obj.pk) if obj.status in TRACKABLE_COURIER_STATUSES else []
+
+    def get_courier_note(self, obj) -> str:
+        return next((p.courier_note for p in obj.delivery_proofs.all() if p.courier_note), "")
 
     def get_items(self, obj):
         return [{"product_name": i.product_name, "volume_liters": str(i.volume_liters), "quantity": i.quantity} for i in obj.items.all()]

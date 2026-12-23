@@ -112,17 +112,19 @@ def cash() -> None:
     assert app("GET", f"/orders/{created['id']}/")["courier"]["phone"] == COURIER["phone"]
     courier("POST", f"{path}/pickup/")
     courier("POST", f"{path}/start/")
-    courier("POST", f"{path}/cash-collected/", json={"amount": created["total_amount"]})
+    owed = float(app("GET", "/customers/me/")["balance"])
+    paid = float(created["total_amount"]) - 3000
     result = courier(
         "POST", f"{path}/complete/", files={"photo": ("proof.png", PIXEL, "image/png")},
-        data={**HOME, "accuracy": 5, "captured_at": datetime.now(UTC).isoformat(), "capture_source": "telegram"},
+        data={"cash_amount": paid, "note": "Smoke izoh", "capture_source": "telegram"},
     )
     assert result["order"]["status"] == "DELIVERED", result
     app("POST", f"/orders/{created['id']}/rating/", json={"stars": 5})
     final = app("GET", f"/orders/{created['id']}/")
     assert (final["status"], final["payment_status"], final["rating"]["stars"]) == ("DELIVERED", "PAID", 5)
     assert "phone" not in final["courier"], "the courier phone must disappear after delivery"
-    print("ok   delivered, paid in cash and rated")
+    assert float(app("GET", "/customers/me/")["balance"]) == owed - 3000, "the unpaid part must become a debt"
+    print("ok   delivered, paid in cash with a debt, and rated")
 
 
 def click() -> None:

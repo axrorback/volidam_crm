@@ -10,6 +10,7 @@ import { formatDateTime } from '../lib/format'
 import type { DeliveryProof, Paginated } from '../types'
 
 const RESULT_LABELS: Record<DeliveryProof['result'], [string, 'green' | 'amber' | 'red' | 'slate']> = {
+  NOT_CHECKED: ['Tekshirilmagan', 'slate'],
   VERIFIED: ['Tasdiqlangan', 'green'],
   WARNING: ['Ogohlantirish', 'amber'],
   LOW_ACCURACY: ['GPS aniqligi past', 'amber'],
@@ -20,7 +21,7 @@ const REVIEW_LABELS: Record<DeliveryProof['review_status'], string> = { NOT_REQU
 export default function DeliveryProofsPage() {
   const [page, setPage] = useState(1)
   const [result, setResult] = useState('')
-  const [review, setReview] = useState('PENDING')
+  const [review, setReview] = useState('')
   const [selected, setSelected] = useState<DeliveryProof | null>(null)
   const q = useQuery({
     queryKey: ['proofs', page, result, review],
@@ -49,10 +50,11 @@ export default function DeliveryProofsPage() {
           columns={[
             { key: 'o', header: 'Buyurtma', render: (r) => r.order_number },
             { key: 'c', header: 'Kuryer', render: (r) => r.courier_name },
-            { key: 'd', header: 'Masofa', render: (r) => `${Math.round(r.distance_m)} m`, className: 'text-right' },
+            { key: 'd', header: 'Masofa', render: (r) => (r.distance_m != null ? `${Math.round(r.distance_m)} m` : '—'), className: 'text-right' },
             { key: 'a', header: 'GPS aniqligi', render: (r) => (r.gps_accuracy != null ? `±${Math.round(r.gps_accuracy)} m` : '—'), className: 'text-right' },
             { key: 'r', header: 'Natija', render: (r) => <Badge tone={RESULT_LABELS[r.result][1]}>{RESULT_LABELS[r.result][0]}</Badge> },
             { key: 'v', header: 'Tekshiruv', render: (r) => REVIEW_LABELS[r.review_status] },
+            { key: 'n', header: 'Kuryer izohi', render: (r) => r.courier_note || '—' },
             { key: 't', header: 'Vaqt', render: (r) => formatDateTime(r.captured_at) },
           ]}
         />
@@ -62,10 +64,10 @@ export default function DeliveryProofsPage() {
         <Modal open wide title={`Isbot — ${selected.order_number}`} onClose={() => setSelected(null)}>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <ProofPhoto url={selected.photo_url} />
-            <ProofMap destination={[selected.destination_latitude, selected.destination_longitude]} actual={[selected.captured_latitude, selected.captured_longitude]} accuracy={selected.gps_accuracy} />
+            <ProofMap proof={selected} />
           </div>
           <div className="mt-3 space-y-1 text-sm">
-            <div>Masofa: <b>{Math.round(selected.distance_m)} m</b> · GPS: ±{selected.gps_accuracy ?? '?'} m · <Badge tone={RESULT_LABELS[selected.result][1]}>{RESULT_LABELS[selected.result][0]}</Badge></div>
+            <div>{selected.distance_m != null && <>Masofa: <b>{Math.round(selected.distance_m)} m</b> · GPS: ±{selected.gps_accuracy ?? '?'} m · </>}<Badge tone={RESULT_LABELS[selected.result][1]}>{RESULT_LABELS[selected.result][0]}</Badge></div>
             <div>Olingan: {formatDateTime(selected.captured_at)} · Serverga kelgan: {formatDateTime(selected.server_received_at)}</div>
             {selected.courier_note && <div>Kuryer izohi: {selected.courier_note}</div>}
             {selected.review_comment && <div>Tekshiruv izohi: {selected.review_comment}</div>}

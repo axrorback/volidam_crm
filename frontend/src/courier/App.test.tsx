@@ -126,36 +126,70 @@ describe('offers', () => {
 describe('delivery', () => {
   const photo = () => new File(['x'], 'p.jpg', { type: 'image/jpeg' })
 
-  test('from pickup to delivered, one step at a time', async () => {
-    const { server } = openCourierApp('/orders/o1', withOrder())
+  test('from pickup to delivered, without a photo or location', async () => {
+    const { server } = openCourierApp('/orders/o1', withOrder(), { gps: false })
     await user.click(await button('Yukni oldim'))
     await user.click(await button("Yo'lga chiqdim"))
-    await user.click(await button(/naqd oldim/))
-    expect(server.sent('POST /courier/orders/o1/cash-collected/')[0].body).toEqual({ amount: '40000.00' })
     await user.click(await screen.findByRole('link', { name: 'Yetkazishni yakunlash' }))
+    expect(await screen.findByLabelText('Olingan summa')).toHaveValue('40\u00a0000') // the usual sum is ready
+    expect(screen.getByText('Hisob teng')).toBeVisible()
+    expect(screen.queryByText('Joylashuv')).toBeNull()
+    await user.type(screen.getByLabelText('Izoh'), 'Domofon ishlamaydi')
+    await user.click(await button('Yetkazdim'))
+    expect(await screen.findByText(/Yetkazildi! Mijozga xabar berdik/)).toBeVisible()
+    const { body } = server.sent('POST /courier/orders/o1/complete/')[0]
+    expect(body).toMatchObject({ cash_amount: '40000', note: 'Domofon ishlamaydi' })
+    expect(body).not.toHaveProperty('latitude')
+    expect(body).not.toHaveProperty('photo')
+  })
+
+  test('taking less or more than needed shows the debt or the extra before sending', async () => {
+    const settlement = { collected: null, balance: '-3000.00', due: '43000.00' }
+    const { server } = openCourierApp('/orders/o1/deliver', withOrder({ status: 'ON_THE_WAY', settlement }))
+    const input = await screen.findByLabelText('Olingan summa')
+    expect(input).toHaveValue('43\u00a0000')
+    await user.clear(input)
+    expect(await button('Yetkazdim')).toBeDisabled()
+    await user.type(input, '45000')
+    expect(screen.getByText(/ortiqcha puli: 2.000/)).toBeVisible()
+    await user.clear(input)
+    await user.type(input, '24000')
+    expect(screen.getByText(/Mijozning qarzi: 19.000/)).toBeVisible()
+    await user.click(await button('Yetkazdim'))
+    await waitFor(() => expect(server.sent('POST /courier/orders/o1/complete/')[0].body.cash_amount).toBe('24000'))
+  })
+
+  test('an old debt and earlier notes are on the order page', async () => {
+    openCourierApp('/orders/o1', withOrder({
+      settlement: { collected: null, balance: '-3000.00', due: '43000.00' },
+      customer_notes: [{ id: 'n1', text: "It bor, qo'ng'iroq qiling", courier_name: 'Botir', created_at: '2026-12-20T09:05:00Z' }],
+    }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/3 000 so'm qarzi bor.*43 000 so'm oling/)
+    expect(screen.getByText('Mijozning oldingi qarzi')).toBeVisible()
+    expect(screen.getByText(/It bor/)).toBeVisible()
+  })
+
+  test('a paid order asks for no cash', async () => {
+    const settlement = { collected: null, balance: '0.00', due: '0.00' }
+    const { server } = openCourierApp('/orders/o1/deliver', withOrder({ status: 'ON_THE_WAY', payment_method: 'CLICK', payment_status: 'PAID', settlement }))
+    await user.click(await button('Yetkazdim'))
+    await waitFor(() => expect(server.sent('POST /courier/orders/o1/complete/')).toHaveLength(1))
+    expect(server.sent('POST /courier/orders/o1/complete/')[0].body).not.toHaveProperty('cash_amount')
+  })
+
+  test('with strict settings a photo and location are needed, and a far delivery waits for the administrator', async () => {
+    const server = withOrder({ status: 'ON_THE_WAY' })
+    server.review = server.strict = true
+    openCourierApp('/orders/o1/deliver', server)
     expect(await screen.findByText(/Manzildan 0 m/)).toBeVisible()
     expect(await button('Yetkazdim')).toBeDisabled() // no photo yet
     await user.upload(screen.getByLabelText('Rasmga olish'), photo())
     await user.click(await button('Yetkazdim'))
-    expect(await screen.findByText(/Yetkazildi! Mijozga xabar berdik/)).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Administrator tekshiryapti' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Yetkazishni yakunlash' })).toBeNull()
     const { body } = server.sent('POST /courier/orders/o1/complete/')[0]
     expect(body).toMatchObject({ latitude: '41.31', longitude: '69.28', accuracy: '8', capture_source: 'camera' })
     expect(body.photo).toBeInstanceOf(File)
-  })
-
-  test('far from the address the order waits for the administrator', async () => {
-    const server = withOrder({ status: 'ON_THE_WAY', payment_status: 'PAID' })
-    server.review = true
-    openCourierApp('/orders/o1/deliver', server)
-    await user.upload(await screen.findByLabelText('Rasmga olish'), photo())
-    await user.click(await button('Yetkazdim'))
-    expect(await screen.findByRole('heading', { name: 'Administrator tekshiryapti' })).toBeVisible()
-    expect(screen.queryByRole('link', { name: 'Yetkazishni yakunlash' })).toBeNull()
-  })
-
-  test('delivery cannot be finished before the cash is confirmed', async () => {
-    openCourierApp('/orders/o1/deliver', withOrder({ status: 'ON_THE_WAY' }))
-    expect(await button(/naqd oldim/)).toBeVisible()
   })
 
   test('a photo keeps the time it was taken', () => {

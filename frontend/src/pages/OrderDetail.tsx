@@ -3,12 +3,13 @@ import { lazy, Suspense, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 
 import {
-  isFinal, useCancelOrder, useConfig, useOrder, useRateOrder, useRepeatOrder, useStartPayment, useTracking,
+  isFinal, useCancelOrder, useConfig, useMe, useOrder, useRateOrder, useRepeatOrder, useStartPayment, useTracking,
 } from '../api/queries'
 import type { Order } from '../api/types'
 import { AddressText } from '../components/AddressCard'
 import { useToast, useToastError } from '../components/Toast'
 import { Button, Card, LoadError, Loading, Notice, Row } from '../components/ui'
+import { balanceLabel, cashToPay } from '../lib/balance'
 import { dateTime, litres, money } from '../lib/format'
 import { CANCELLABLE, METHOD_TEXT, PAYMENT_TEXT, STATUS_TEXT, steps } from '../lib/orders'
 import { haptic, openExternal } from '../lib/telegram'
@@ -47,6 +48,31 @@ function Payment({ order }: { order: Order }) {
         Click bilan to'lash, {money(order.total_amount)}
       </Button>
     </Card>
+  )
+}
+
+/** Cash only: what to prepare for the courier, and afterwards what was really paid. */
+function CashRows({ order }: { order: Order }) {
+  const { data: me } = useMe()
+  if (order.payment_method !== 'CASH') return null
+  const collected = order.payment?.collected_amount
+  if (collected != null) {
+    const difference = Number(collected) - Number(order.total_amount)
+    if (!difference) return null
+    return (
+      <>
+        <Row label="Kuryer oldi" value={money(collected)} />
+        <Row label={difference < 0 ? "Kam to'landi" : "Ortiqcha to'landi"} value={<b className={difference < 0 ? 'text-bad' : 'text-ok'}>{money(Math.abs(difference))}</b>} />
+      </>
+    )
+  }
+  const balance = Number(me?.balance ?? 0)
+  if (!balance || isFinal(order.status) || order.status === 'FAILED_DELIVERY') return null
+  return (
+    <>
+      <Row label={balanceLabel(balance)} value={money(Math.abs(balance))} />
+      <Row label="Kuryerga berasiz" value={<b>{money(cashToPay(order.total_amount, balance))}</b>} />
+    </>
   )
 }
 
@@ -180,6 +206,7 @@ export function OrderDetail() {
         <Row label="Yetkazish" value={Number(order.delivery_fee) ? money(order.delivery_fee) : 'Bepul'} />
         <Row strong label="Jami" value={money(order.total_amount)} />
         <Row label="To'lov" value={`${METHOD_TEXT[order.payment_method]}. ${PAYMENT_TEXT[order.payment_status]}`} />
+        <CashRows order={order} />
       </Card>
       <Card title="Manzil"><AddressText address={order.delivery_address} /></Card>
       {order.notes && <Card title="Izoh"><p>{order.notes}</p></Card>}

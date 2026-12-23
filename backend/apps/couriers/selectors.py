@@ -43,7 +43,8 @@ def capacity_for(profile) -> tuple[int, int]:
 def courier_statistics(profile, date_from=None, date_to=None) -> dict:
     from django.db.models import Sum
 
-    from apps.orders.models import Order, OrderStatus, PaymentMethod
+    from apps.orders.models import Order, OrderStatus
+    from apps.payments.models import Payment
 
     qs = Order.objects.filter(courier=profile.user)
     if date_from:
@@ -54,10 +55,10 @@ def courier_statistics(profile, date_from=None, date_to=None) -> dict:
         delivered=Count("id", filter=Q(status=OrderStatus.DELIVERED)),
         failed=Count("id", filter=Q(status__in=[OrderStatus.FAILED_DELIVERY, OrderStatus.RETURNED])),
         active=Count("id", filter=Q(status__in=[OrderStatus.ASSIGNED, OrderStatus.ACCEPTED, OrderStatus.PICKED_UP, OrderStatus.ON_THE_WAY])),
-        cash=Sum("total_amount", filter=Q(status=OrderStatus.DELIVERED, payment_method=PaymentMethod.CASH)),
         revenue=Sum("total_amount", filter=Q(status=OrderStatus.DELIVERED)),
         fees=Sum("delivery_fee", filter=Q(status=OrderStatus.DELIVERED)),
     )
+    cash = Payment.objects.filter(order__in=qs.filter(status=OrderStatus.DELIVERED), is_active=True).aggregate(v=Sum("collected_amount"))["v"]
     from apps.dispatch.models import DispatchOffer
 
     offers = DispatchOffer.objects.filter(courier=profile.user)
@@ -74,7 +75,7 @@ def courier_statistics(profile, date_from=None, date_to=None) -> dict:
         "delivered": agg["delivered"],
         "failed": agg["failed"],
         "active": agg["active"],
-        "cash_collected": str(agg["cash"] or 0),
+        "cash_collected": str(cash or 0),
         "delivered_value": str(agg["revenue"] or 0),
         "delivery_fees": str(agg["fees"] or 0),
         "offers_accepted": offer_agg["accepted"],

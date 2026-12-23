@@ -91,7 +91,6 @@ export const useCourierOrder = (id: string) =>
 
 export type OrderAction =
   | { action: 'accept' | 'pickup' | 'start' | 'reject' }
-  | { action: 'cash-collected'; body: { amount: string } }
   | { action: 'fail'; body: { reason: string; note: string } }
   | { action: 'release'; body: { reason: string } }
 

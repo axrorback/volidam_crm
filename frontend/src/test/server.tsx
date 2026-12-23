@@ -24,7 +24,7 @@ export function makeOrder(overrides: Partial<Order> = {}): Order {
   return {
     id: 'o1', order_number: 'VLDM-26-001', status: 'CONFIRMED', payment_method: 'CASH', payment_status: 'UNPAID',
     subtotal: '30000.00', discount: '0.00', delivery_fee: '10000.00', total_amount: '40000.00', item_count: 2,
-    created_at: '2026-12-22T09:05:00Z', delivery_address: address, notes: '', courier: null, cancel_reason: '', rating: null,
+    created_at: '2026-12-22T09:05:00Z', delivery_address: address, notes: '', courier: null, cancel_reason: '', rating: null, payment: null,
     items: [{ id: 'i1', product: 'p1', product_name: 'Volidam suvi', volume_liters: '19.00', quantity: 2, total_price: '30000.00' }],
     history: [{ new_status: 'CONFIRMED', created_at: '2026-12-22T09:05:00Z' }],
     ...overrides,
@@ -41,8 +41,9 @@ export class FakeServer {
   orders: Order[] = []
   config: Config = {
     delivery_fee: '10000.00', free_delivery_threshold: '100000.00', min_order_amount: '0.00',
-    payment_methods: ['CASH', 'CLICK'], support_phone: '', delivery_photo_required: true,
+    payment_methods: ['CASH', 'CLICK'], support_phone: '', delivery_photo_required: false, delivery_location_required: false,
   }
+  balance = '0.00'
   click: { payment_url: string } | { error: string } = { payment_url: 'https://pay.example/1' }
   calls: Call[] = []
   /** Next failures by "METHOD /path". A network failure has status 0. */
@@ -70,6 +71,7 @@ export class FakeServer {
       case 'POST /auth/telegram/':
       case 'POST /auth/refresh/': return { access: 'access', refresh: 'refresh' }
       case 'GET /config/': return this.config
+      case 'GET /customers/me/': return { id: 'u1', full_name: 'Ali', balance: this.balance }
       case 'GET /catalog/home/': return { banners: [], categories: [product.category] }
       case 'GET /catalog/products/': return this.page([product])
       case 'GET /catalog/products/p1/': return product

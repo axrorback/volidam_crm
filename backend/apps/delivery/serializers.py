@@ -7,10 +7,14 @@ from .models import DeliveryProof
 
 class CompleteDeliverySerializer(serializers.Serializer):
     photo = serializers.ImageField(required=False, allow_null=True)
-    latitude = serializers.FloatField(min_value=-90, max_value=90)
-    longitude = serializers.FloatField(min_value=-180, max_value=180)
-    accuracy = serializers.FloatField(min_value=0, required=False, allow_null=True)
-    captured_at = serializers.DateTimeField()
+    cash_amount = serializers.DecimalField(
+        max_digits=14, decimal_places=2, min_value=0, required=False, allow_null=True, default=None,
+        help_text="Cash taken from the customer. May differ from the order total",
+    )
+    latitude = serializers.FloatField(min_value=-90, max_value=90, required=False, allow_null=True, default=None)
+    longitude = serializers.FloatField(min_value=-180, max_value=180, required=False, allow_null=True, default=None)
+    accuracy = serializers.FloatField(min_value=0, required=False, allow_null=True, default=None)
+    captured_at = serializers.DateTimeField(required=False, allow_null=True, default=None)
     note = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
     capture_source = serializers.ChoiceField(choices=["camera", "telegram", "gallery"], default="camera")
     device_info = serializers.JSONField(required=False, default=dict)
@@ -24,8 +28,8 @@ class CompleteDeliverySerializer(serializers.Serializer):
 class DeliveryProofSerializer(serializers.ModelSerializer):
     order_number = serializers.CharField(source="order.order_number", read_only=True)
     courier_name = serializers.CharField(source="courier.full_name", read_only=True)
-    captured_latitude = serializers.FloatField(source="captured_location.y", read_only=True)
-    captured_longitude = serializers.FloatField(source="captured_location.x", read_only=True)
+    captured_latitude = serializers.FloatField(source="captured_location.y", default=None, read_only=True)
+    captured_longitude = serializers.FloatField(source="captured_location.x", default=None, read_only=True)
     destination_latitude = serializers.FloatField(source="order.delivery_location.y", read_only=True)
     destination_longitude = serializers.FloatField(source="order.delivery_location.x", read_only=True)
     photo_url = serializers.SerializerMethodField()

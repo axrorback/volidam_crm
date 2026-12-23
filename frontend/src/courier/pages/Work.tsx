@@ -103,7 +103,7 @@ function OrderCard({ order }: { order: CourierOrder }) {
         <span className="mt-1.5 flex flex-wrap gap-x-4 text-[15px] text-muted">
           {position && <span>{distanceText(distanceM(position, target(order)))}</span>}
           {cashDue(order)
-            ? <span className="flex items-center gap-1 font-semibold text-ink"><Banknote className="size-4" aria-hidden />{money(order.total_amount)}</span>
+            ? <span className="flex items-center gap-1 font-semibold text-ink"><Banknote className="size-4" aria-hidden />{money(order.settlement.due)}</span>
             : <span className="flex items-center gap-1 text-ok"><CircleCheck className="size-4" aria-hidden />To'langan</span>}
         </span>
       </span>

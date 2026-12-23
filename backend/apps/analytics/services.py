@@ -145,17 +145,22 @@ def couriers(r: DateRange) -> list[dict]:
     rows = {
         p.id: {
             "courier_id": str(p.user_id), "full_name": p.user.full_name, "phone": p.user.phone, "is_online": p.is_online,
-            "delivered": p.delivered, "cash_collected": str(p.cash or 0),
+            "delivered": p.delivered, "cash_collected": "0",
             "failed": 0, "accepted": 0, "rejected": 0, "expired": 0, "working_seconds": 0,
             "average_delivery_seconds": int(p.avg_dur.total_seconds()) if p.avg_dur else None,
         }
         for p in base.annotate(
             delivered=Count("user__courier_orders", filter=delivered),
-            cash=Sum("user__courier_orders__total_amount", filter=delivered & Q(user__courier_orders__payment_method=PaymentMethod.CASH)),
             avg_dur=Avg(ExpressionWrapper(F("user__courier_orders__delivered_at") - F("user__courier_orders__accepted_at"), output_field=DurationField()), filter=delivered),
         )
     }
     by_user = {v["courier_id"]: v for v in rows.values()}
+    collected = Payment.objects.filter(
+        is_active=True, collected_amount__isnull=False, order__status=OrderStatus.DELIVERED, order__delivered_at__gte=r.start, order__delivered_at__lt=r.end,
+    )
+    for c in collected.order_by().values("order__courier_id").annotate(v=Sum("collected_amount")):
+        if str(c["order__courier_id"]) in by_user:
+            by_user[str(c["order__courier_id"])]["cash_collected"] = str(c["v"])
     for f in Order.objects.filter(status__in=[OrderStatus.FAILED_DELIVERY, OrderStatus.RETURNED], updated_at__gte=r.start, updated_at__lt=r.end).values("courier_id").annotate(n=Count("id")):
         if str(f["courier_id"]) in by_user:
             by_user[str(f["courier_id"])]["failed"] = f["n"]

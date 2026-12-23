@@ -72,7 +72,7 @@ function History() {
                 <span className="block truncate text-[15px] text-muted">{order.delivery_address.full_address}</span>
               </span>
               <span className="shrink-0 text-right">
-                {money(order.total_amount)}
+                {money(order.settlement.collected ?? order.total_amount)}
                 <time className="block text-[15px] text-muted">{dateTime(order.delivered_at ?? order.created_at)}</time>
               </span>
             </Link>

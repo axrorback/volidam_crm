@@ -111,7 +111,10 @@ Generated from the OpenAPI schema (156 operations). Paths under `/api/v1/admin/`
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/v1/admin/customers/` | Operators can look customers up (support); only admins can suspend. |
+| GET | `/api/v1/admin/customers/balance-summary/` | Total debt and total overpayment. |
 | GET | `/api/v1/admin/customers/{id}/` | Operators can look customers up (support); only admins can suspend. |
+| GET | `/api/v1/admin/customers/{id}/balance-entries/` | What changed the customer's balance. |
+| POST | `/api/v1/admin/customers/{id}/balance-entries/` | Record money that changed hands outside an order, such as a debt paid by card. |
 | GET | `/api/v1/admin/customers/{id}/orders/` | Operators can look customers up (support); only admins can suspend. |
 | POST | `/api/v1/admin/customers/{id}/reactivate/` | Operators can look customers up (support); only admins can suspend. |
 | POST | `/api/v1/admin/customers/{id}/suspend/` | Operators can look customers up (support); only admins can suspend. |

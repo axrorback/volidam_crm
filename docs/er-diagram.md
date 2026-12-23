@@ -23,6 +23,8 @@ erDiagram
   Order ||--o{ OrderStatusHistory : history
   Order ||--o{ Payment : payments
   Payment ||--o{ PaymentEvent : events
+  User ||--o{ BalanceEntry : "debts and overpayments"
+  Order ||--o{ BalanceEntry : "cash difference"
   Order ||--o{ DispatchOfferOrder : offered
   DispatchOffer ||--o{ DispatchOfferOrder : includes
   User ||--o{ DispatchOffer : "courier"

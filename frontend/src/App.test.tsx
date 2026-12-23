@@ -2,9 +2,12 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, test } from 'vitest'
 
+import { money as format } from './lib/format'
 import { address, FakeServer, makeOrder, openApp } from './test/server'
 
 const user = userEvent.setup()
+/** Testing Library compares with ordinary spaces. */
+const money = (value: string | number) => format(value).replaceAll('\u00a0', ' ')
 const button = (name: string | RegExp) => screen.findByRole('button', { name })
 
 function withCart(quantity = 2) {
@@ -80,6 +83,26 @@ describe('checkout', () => {
     expect(call.headers['Idempotency-Key']).toBeTruthy()
   })
 
+  test('an old debt is added to the cash, not to the order', async () => {
+    const server = withCart()
+    server.balance = '-3000.00'
+    openApp('/checkout', { server })
+    expect(await screen.findByText('Oldingi qarzingiz')).toBeVisible()
+    const total = server.cart().total
+    expect(await button(/Buyurtma berish/)).toHaveTextContent(money(total))
+    expect(screen.getByText(money(Number(total) + 3000))).toBeVisible()
+    await user.click(screen.getByRole('radio', { name: /Click/ }))
+    expect(screen.queryByText('Oldingi qarzingiz')).toBeNull()
+  })
+
+  test('the order shows what the courier really took', async () => {
+    const server = new FakeServer()
+    server.orders = [makeOrder({ status: 'DELIVERED', payment_status: 'PAID', payment: { collected_amount: '37000.00' } })]
+    openApp('/orders/o1', { server })
+    expect(await screen.findByText("Kam to'landi")).toBeVisible()
+    expect(screen.getByText(money(3000))).toBeVisible()
+  })
+
   test('Click: opens the payment page but never calls the order paid by itself', async () => {
     const { server, openLink } = openApp('/checkout', { server: withCart() })
     await user.click(await screen.findByRole('radio', { name: /Click/ }))
@@ -99,6 +122,7 @@ describe('checkout', () => {
     await user.click(await screen.findByRole('radio', { name: /Click/ }))
     await user.click(await button(/Click bilan to'lash/))
     expect(await screen.findByText(/Click javob bermadi/)).toBeVisible()
+    expect(await screen.findByRole('heading', { name: "To'lov kutilmoqda" })).toBeVisible() // the toast comes a moment earlier
     expect(await button(/Click bilan to'lash/)).toBeEnabled()
     expect(openLink).not.toHaveBeenCalled()
   })

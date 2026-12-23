@@ -96,7 +96,11 @@ export type Order = OrderSummary & {
   courier: { id: string; full_name: string; phone?: string } | null
   cancel_reason: string
   rating: { stars: number; comment: string } | null
+  payment: { collected_amount: string | null } | null
 }
+
+/** `balance` is negative when the customer owes money and positive when they paid in advance. */
+export type Me = { id: string; full_name: string; balance: string }
 
 export type CheckoutResult = Order & { click?: { payment_url: string } | { error: string } }
 
@@ -112,4 +116,5 @@ export type Config = {
   payment_methods: PaymentMethod[]
   support_phone: string
   delivery_photo_required: boolean
+  delivery_location_required: boolean
 }

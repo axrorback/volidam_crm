@@ -19,11 +19,13 @@ class CustomerProfileSerializer(serializers.Serializer):
     membership_days = serializers.IntegerField()
     completed_orders = serializers.IntegerField()
     total_spent = serializers.DecimalField(max_digits=14, decimal_places=2)
+    balance = serializers.DecimalField(max_digits=14, decimal_places=2, help_text="Negative: debt. Positive: paid in advance")
     addresses = AddressSerializer(many=True)
 
 
 def build_profile(user, request=None) -> dict:
     from apps.orders.models import Order, OrderStatus
+    from apps.payments.balance import customer_balance
 
     stats = Order.objects.filter(customer=user).aggregate(
         completed=Count("id", filter=Q(status=OrderStatus.DELIVERED)),
@@ -39,6 +41,7 @@ def build_profile(user, request=None) -> dict:
         "membership_days": (timezone.now() - user.date_joined).days,
         "completed_orders": stats["completed"] or 0,
         "total_spent": stats["spent"] or 0,
+        "balance": str(customer_balance(user.pk)),
         "addresses": AddressSerializer(user.addresses.filter(is_deleted=False), many=True).data,
     }
 
